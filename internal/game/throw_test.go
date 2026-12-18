@@ -240,6 +240,7 @@ func TestGrenadeDestroysFlammableTerrain(t *testing.T) {
 		g.Map[10][14] = tile
 		g.Map[11][14] = Bridge
 		g.Map[10][17] = Bridge
+		g.Blood[11][14] = 4
 		g.StartThrow(RDG5)
 		*g.Cursor = pt(14, 10)
 		turn := g.Begin(Throw, Point{})
@@ -258,6 +259,10 @@ func TestGrenadeDestroysFlammableTerrain(t *testing.T) {
 		}
 		if g.Map[11][14] != Water || g.Map.step(pt(13, 11), pt(14, 11)) || g.Map[10][17] != Bridge {
 			t.Fatal("only the bridge sections inside the blast should collapse")
+		}
+		wet := turn.Effect.RippleSources
+		if !slices.Contains(wet, pt(14, 11)) || slices.Contains(wet, pt(17, 10)) || g.Blood[11][14] != 0 {
+			t.Fatal("collapsed bridge should expose clean water and seed a ripple")
 		}
 	}
 }

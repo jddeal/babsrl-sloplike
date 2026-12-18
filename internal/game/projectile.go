@@ -1,5 +1,16 @@
 package game
 
+// roundPoint extends Line's rounding past the aim point. Clip before
+// rounding so a ray leaving the north or west edge cannot double back.
+func roundPoint(from, aim Point, step int) (Point, bool) {
+	n := Distance(from, aim)
+	v := from.Mul(n - step).Add(aim.Mul(step)).Add(pt(n/2, n/2))
+	if n == 0 || v.X < 0 || v.Y < 0 {
+		return Point{}, false
+	}
+	return v.Div(n), true
+}
+
 // continueMiss extends the original ray, preserving its slope and rounding.
 // Keep the exact cells so animation never takes a different path to impact.
 func (g *Game) continueMiss(shot Effect, damage int) Effect {
@@ -7,15 +18,10 @@ func (g *Game) continueMiss(shot Effect, damage int) Effect {
 	n := Distance(from, aim)
 	shot.Path = Line(from, aim)
 	shot.Stray = true
+	shot.rayAim = aim
 	for i := n + 1; i <= n+8; i++ {
-		v := from.Mul(n - i).Add(aim.Mul(i)).Add(pt(n/2, n/2))
-		// Division truncates toward zero. Clip before rounding so a ray
-		// leaving the north or west edge cannot hit its original target.
-		if v.X < 0 || v.Y < 0 {
-			break
-		}
-		p := v.Div(n)
-		if g.Map.At(p) == 0 || !g.Map.clear(shot.To, p) {
+		p, ok := roundPoint(from, aim, i)
+		if !ok || g.Map.At(p) == 0 || !g.Map.clear(shot.To, p) {
 			break
 		}
 		shot.Path = append(shot.Path, p)

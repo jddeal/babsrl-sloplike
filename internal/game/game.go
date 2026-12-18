@@ -91,16 +91,18 @@ type Hit struct {
 }
 
 type Effect struct {
-	Kind     EffectKind
-	From, To Point
-	Delta    int
-	Path     []Point
-	Stray    bool
-	blocked  bool
-	loaded   int
-	Item     Item
-	Area     []Point
-	Hits     []Hit
+	Kind          EffectKind
+	From, To      Point
+	Delta         int
+	Path          []Point
+	Stray         bool
+	blocked       bool
+	loaded        int
+	rayAim        Point
+	Item          Item
+	Area          []Point
+	RippleSources []Point
+	Hits          []Hit
 }
 
 type Game struct {
@@ -130,7 +132,9 @@ type Game struct {
 	Cursor                     *Point
 	Log                        []Message
 	Corpses                    [Height][Width]string
+	Blood                      [Height][Width]uint8
 	rng                        *rand.Rand
+	bloodRNG                   *rand.Rand
 }
 
 type Faction string
@@ -162,6 +166,7 @@ func newGame(seed int64, faction Faction) *Game {
 	g := &Game{
 		Player: pt(8, Height/2), HP: start.Health, Turn: 1, rng: rand.New(rand.NewSource(seed)),
 		Weapon: start.weapon, Armor: start.armor, Pack: start.pack, faction: faction,
+		bloodRNG: rand.New(rand.NewSource(^seed)),
 	}
 	g.Loaded[g.Weapon] = g.Weapon.Info().Magazine
 	return g
@@ -250,6 +255,9 @@ func (g *Game) hurtPlayer(damage int, message string, args ...any) int {
 	damage = g.playerDamage(damage)
 	if !g.IsSandbox() {
 		g.HP -= damage
+		if damage > 0 && g.HP == 0 {
+			g.poolBlood(g.Player)
+		}
 	}
 	g.healthLog(-damage, message, args...)
 	return damage
@@ -365,6 +373,7 @@ func (g *Game) damage(e *Enemy, amount int) {
 		g.healthLog(-amount, "%s killed.", e.Name())
 	}
 	g.Corpses[e.Pos.Y][e.Pos.X] = e.Name()
+	g.poolBlood(e.Pos)
 	g.dropLoot(e)
 	g.scheduleRespawn(e)
 	for i, other := range g.Enemies {
@@ -522,8 +531,8 @@ func (t *Turn) Advance() bool {
 	g := t.g
 	// Keep the target and its health unchanged until the bullet arrives.
 	if t.Effect.Kind == Shot {
-		t.Effect.Kind = Impact
 		g.resolveAttack(t.Effect)
+		t.Effect.Kind = Impact
 		return true
 	}
 	if t.remaining > 0 {
@@ -657,6 +666,9 @@ func (g *Game) resolveAttack(attack Effect) {
 			g.log("%s fired and missed.", g.at(attack.From).Name())
 		}
 		return
+	}
+	if attack.Kind == Shot {
+		g.splatterBlood(attack)
 	}
 	if attack.To == g.Player {
 		g.hurtPlayer(-attack.Delta, "%s hit you.", g.at(attack.From).Name())

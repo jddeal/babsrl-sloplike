@@ -59,6 +59,7 @@ type Renderer struct {
 	overlayBounds       image.Rectangle
 	drawingOverlay      bool
 	water               map[image.Point]waterTile
+	ripples             map[image.Point]int
 	phase               int
 	ShowLoot, ShowCover bool
 	run                 *game.Game
@@ -116,6 +117,7 @@ func (r *Renderer) Draw(g *game.Game, help bool, effect game.Effect) {
 		r.run, r.remembered = g, game.Marsh{}
 	}
 	r.world(g, effect)
+	r.ripples = rippleArrivals(&g.Map, effect)
 	r.stats(g)
 	r.log(g)
 	if help {
@@ -249,7 +251,12 @@ func (r *Renderer) world(g *game.Game, effect game.Effect) {
 			}
 			if t.IsWater() && light != game.FlashGlow {
 				r.water[p] = waterTile{base, s}
-				r.drawWater(p, base, s)
+				r.drawWater(p, r.water[p])
+				continue
+			}
+			blood := g.Blood[y][x]
+			if blood > 0 && light != game.FlashGlow && !t.IsWater() {
+				r.drawBlood(p, s, terrainSize(t), base, int(blood), g.Corpses[y][x] != "")
 				continue
 			}
 			r.drawCell(p, s, terrainSize(t), base.fg, base.bg)
@@ -308,7 +315,9 @@ func (r *Renderer) world(g *game.Game, effect game.Effect) {
 		}
 		r.cell(e.Pos, s, 20, fg, b)
 	}
-	if g.Flames[g.Player.Y][g.Player.X] > 0 {
+	if g.HP <= 0 && g.Blood[g.Player.Y][g.Player.X] > 0 {
+		r.cell(g.Player, "%", 18, 0xca7361, 0x421b20)
+	} else if g.Flames[g.Player.Y][g.Player.X] > 0 {
 		r.cell(g.Player, "@", 22, white, 0xa33c1b)
 	} else {
 		r.cell(g.Player, "@", 22, bg, gold)

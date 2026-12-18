@@ -49,6 +49,9 @@ func Duration(e game.Effect) int {
 	case game.Flash:
 		return 14
 	case game.Blast:
+		if len(e.RippleSources) > 0 {
+			return wetBlastDuration
+		}
 		return 18
 	case game.Puff:
 		return 10
@@ -91,7 +94,11 @@ func (r *Renderer) Overlay(e game.Effect, remaining int, ns Numbers) (*image.RGB
 	base := r.RGBA
 	r.RGBA, r.drawingOverlay = r.overlay, true
 	switch e.Kind {
-	case game.Blast, game.Puff:
+	case game.Blast:
+		tick := Duration(e) - remaining
+		r.drawRipples(tick)
+		r.burst(e, tick)
+	case game.Puff:
 		r.burst(e, Duration(e)-remaining)
 	case game.Toss:
 		p := bullet(e, remaining)
@@ -156,6 +163,9 @@ func (r *Renderer) burst(e game.Effect, tick int) {
 			if age < 6 {
 				r.drawCell(p, "o", 18, white.scale(100-6*age), 0x445251)
 			}
+			continue
+		}
+		if _, wet := r.ripples[p]; wet {
 			continue
 		}
 		switch {

@@ -125,6 +125,10 @@ func (g *Game) blast(center Point, info ItemInfo) Effect {
 			g.ignite(p, fireLifetime)
 			fires++
 		}
+		if g.Map.At(p).IsWater() {
+			g.Blood[p.Y][p.X] = 0
+			effect.RippleSources = append(effect.RippleSources, p)
+		}
 	}
 	if lost+broken+fires > 0 {
 		g.log("Loot piles lost %d   Wood broken %d   Fires %d", lost, broken, fires)
