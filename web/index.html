@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1011">
+  <title>STALKERL // Blackwater Swamp</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1011; }
+    #status { position: fixed; inset: 0; display: grid; place-content: center;
+              color: #ffc568; font: bold 18px monospace; text-align: center; }
+    canvas { outline: none; }
+  </style>
+</head>
+<body>
+  <div id="status" role="status">/// STALKERL &nbsp; Loading swamp...</div>
+  <script src="./wasm_exec.js"></script>
+  <script>
+    async function play() {
+      const go = new Go();
+      const response = await fetch("./stalkerl.wasm");
+      if (!response.ok) throw new Error("WASM " + response.status);
+      const result = await WebAssembly.instantiate(await response.arrayBuffer(), go.importObject);
+      const running = go.run(result.instance);
+      document.getElementById("status").style.display = "none";
+      await running;
+      throw new Error("Game exited");
+    }
+    play().catch(error => {
+      console.error(error);
+      const status = document.getElementById("status");
+      status.style.display = "grid";
+      status.textContent = "Game unavailable. Reload to retry. " + error.message;
+    });
+  </script>
+</body>
+</html>

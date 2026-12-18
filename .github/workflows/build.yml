@@ -1,0 +1,55 @@
+name: Build and publish STALKERL
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev xorg-dev
+      - run: make test
+      - run: make all
+      - name: Pack binaries with Linux executable permissions
+        run: tar -czf dist/stalkerl-linux-amd64.tar.gz -C dist/linux stalkerl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stalkerl-desktop-amd64
+          path: |
+            dist/stalkerl-linux-amd64.tar.gz
+            dist/windows/stalkerl.exe
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: dist/web
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - name: Deploy to Pages
+        id: pages
+        uses: actions/deploy-pages@v4
