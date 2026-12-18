@@ -1,0 +1,13 @@
+{
+  "name": "Boulder",
+  "glyph": "O",
+  "color": "#758279",
+  "background": "#1a2521",
+  "description": "Solid cover, blocks path",
+  "cover": 2,
+  "traits": [
+    "impassable",
+    "small_glyph",
+    "stops_rounds"
+  ]
+}

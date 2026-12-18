@@ -1,0 +1,11 @@
+{
+  "name": "Field jacket",
+  "glyph": "[",
+  "category": "ARMOR",
+  "description": "A canvas field jacket with a padded\nlining. Light protection against hits.",
+  "art": "art/jacket.txt",
+  "color": "#9ebc86",
+  "protection": 3,
+  "throw_range": 5,
+  "impact_damage": 2
+}

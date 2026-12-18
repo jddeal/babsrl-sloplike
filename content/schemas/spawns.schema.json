@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "STALKERL spawns",
+  "type": "object",
+  "properties": {
+    "near": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "enemy": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "weapon": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "enemy"
+        ]
+      },
+      "minItems": 2,
+      "maxItems": 12
+    },
+    "far": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "enemy": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "weapon": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "enemy"
+        ]
+      },
+      "maxItems": 20
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "near",
+    "far"
+  ]
+}

@@ -168,3 +168,36 @@ func TestArmorReducesDamage(t *testing.T) {
 		t.Fatal("armor protection did not match item stats")
 	}
 }
+
+func TestFactionRiflesKeepCaliberSpecificReserves(t *testing.T) {
+	for _, tc := range []struct {
+		faction      Faction
+		gun, caliber string
+	}{
+		{Duty, "AKM-74", "5.45×39mm"},
+		{Freedom, "L85A1", "5.56×45mm"},
+	} {
+		g := NewSandbox(71, tc.faction)
+		weapon := g.Weapon
+		ammo := weapon.Ammo()
+		if weapon.Info().Name != tc.gun || ammo.Info().Caliber != tc.caliber || g.Pack[ammo] < 1 {
+			t.Fatalf("wrong %s loadout", tc.faction)
+		}
+		reserve := g.Pack[ammo]
+		g.Pack[Rounds] = 10
+		g.Loaded[weapon]--
+		if !g.Act(Reload, Point{}) || g.Pack[ammo] != reserve-1 || g.Pack[Rounds] != 10 {
+			t.Fatal("reload failed to consume just the compatible ammo")
+		}
+		g.place(g.Player, weapon, 1)
+		g.storeMagazine(g.Player, weapon, 5)
+		g.Pickup()
+		if g.Pack[ammo] != reserve+4 || g.Pack[Rounds] != 10 {
+			t.Fatal("spare magazine went into the wrong reserve")
+		}
+		g.Drop(ammo)
+		if g.Ground[g.Player][ammo] != ammo.Info().AmmoStack {
+			t.Fatal("dropping rifle ammo did not preserve its caliber")
+		}
+	}
+}

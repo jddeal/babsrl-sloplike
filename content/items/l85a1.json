@@ -1,0 +1,26 @@
+{
+  "name": "L85A1",
+  "glyph": "→",
+  "category": "WEAPON",
+  "description": "Freedom issues this rifle with 5.56×45mm ammo.",
+  "art": "art/l85a1.txt",
+  "color": "#b0c4c1",
+  "magazine": 30,
+  "range": 14,
+  "min_damage": 23,
+  "max_damage": 31,
+  "throw_range": 4,
+  "impact_damage": 7,
+  "modes": [
+    "single",
+    "auto"
+  ],
+  "penetrates_wood": true,
+  "accuracy": 104,
+  "accuracy_falloff": 5,
+  "crouch_accuracy_bonus": 12,
+  "breath_accuracy_bonus": 20,
+  "recoil": 9,
+  "cooldown": 1,
+  "ammo": "rounds_556"
+}

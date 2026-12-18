@@ -1,0 +1,12 @@
+{
+  "name": "5.45×39mm rounds",
+  "glyph": ".",
+  "category": "AMMUNITION",
+  "description": "Loose rifle cartridges in a marked box.",
+  "color": "#f1ab73",
+  "art": "art/rifle_ammo.txt",
+  "throw_range": 6,
+  "impact_damage": 1,
+  "ammo_stack": 8,
+  "caliber": "5.45×39mm"
+}

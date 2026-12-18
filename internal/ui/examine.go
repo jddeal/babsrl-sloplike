@@ -44,6 +44,15 @@ func (r *Renderer) DrawExamineDetails(g *game.Game) {
 		}
 		return
 	}
+	if enemy := g.VisibleEnemy(p); enemy != nil {
+		info := enemy.Info()
+		r.drawPortrait(info.Appearance, offset)
+		r.text(x, 294, 22, white, info.Name)
+		r.drawDescription(x, 326, info.Description)
+		r.text(x, 395, 16, cyan, enemy.Condition())
+		r.text(x, 420, 16, dim, enemy.FactionName())
+		return
+	}
 	title, detail, below := examineSummary(g, p)
 	r.text(x, 145, 22, white, title)
 	r.text(x, 177, 16, cyan, detail)
@@ -52,22 +61,10 @@ func (r *Renderer) DrawExamineDetails(g *game.Game) {
 
 func examineSummary(g *game.Game, p image.Point) (string, string, string) {
 	t := g.Map.At(p)
-	title, detail := terrain[t], []string{"Open", "Breakable cover", "Unbreakable cover"}[t.Cover()]
-	switch t {
-	case game.WoodWall, game.Crate:
-		detail = "Destructible wood"
-	case game.Door:
-		detail = "Walk into it to open"
-	case game.DryGrass, game.Bridge:
-		detail = "Flammable"
-	case game.Tree:
-		detail = "Breakable, blocks sight"
-	case game.Wall:
-		detail = "Solid, blocks sight"
-	case game.Water:
-		detail = "Impassable"
-	case game.Rock:
-		detail = "Solid cover, blocks path"
+	info := t.Info()
+	title, detail := info.Name, info.Description
+	if detail == "" {
+		detail = []string{"Open", "Breakable cover", "Unbreakable cover"}[t.Cover()]
 	}
 	var below string
 	if corpse := g.Corpses[p.Y][p.X]; corpse != "" {
@@ -79,7 +76,7 @@ func examineSummary(g *game.Game, p image.Point) (string, string, string) {
 	}
 	if pile := g.Ground[p]; pile != (game.Pack{}) && g.Corpses[p.Y][p.X] == "" {
 		title = pile.List()[0].Info().Name
-		detail = terrain[t]
+		detail = info.Name
 		if len(pile.List()) > 1 {
 			detail = fmt.Sprintf("%d types of supplies", len(pile.List()))
 		}
@@ -88,16 +85,16 @@ func examineSummary(g *game.Game, p image.Point) (string, string, string) {
 	if e := g.VisibleEnemy(p); e != nil {
 		title, detail = e.Name(), e.Condition()
 		if below == "" {
-			below = terrain[t]
+			below = info.Name
 		}
 	} else if p == g.Player {
-		title, detail = "Loner (you)", terrain[t]
+		title, detail = g.FactionName()+" (you)", info.Name
 	} else if p == g.Exit {
 		title, detail = "Eastern exit", "Escape the swamp"
 	} else {
 		below = ""
 	}
-	if expiry := g.ChemLights[p]; expiry > 0 {
+	if expiry := g.ChemLights[p].Expires; expiry > 0 {
 		below = fmt.Sprintf("Light  %d turns", expiry-g.Turn)
 	}
 	if g.Flames[p.Y][p.X] > 0 {

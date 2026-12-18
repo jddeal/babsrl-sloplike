@@ -1,0 +1,12 @@
+{
+  "name": "Tinned stew",
+  "glyph": "&",
+  "category": "FOOD",
+  "description": "A tin of pork stew. The label is\nfaded, but the seal is intact.",
+  "art": "art/rations.txt",
+  "color": "#ffc568",
+  "heal": 8,
+  "throw_range": 7,
+  "impact_damage": 5,
+  "use": "eat"
+}

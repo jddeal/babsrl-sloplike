@@ -44,7 +44,7 @@ func (r *Renderer) highlights(g *game.Game) {
 				continue
 			}
 			corpse, pile := g.Corpses[y][x], g.Ground[p]
-			glyph, size, c := string(t), 18, gold
+			glyph, size, c := terrainGlyph(t), 18, gold
 			if r.ShowLoot && (corpse != "" || pile != (game.Pack{})) {
 				var name string
 				glyph, name, c = lootMarker(pile, corpse)

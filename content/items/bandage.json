@@ -1,0 +1,12 @@
+{
+  "name": "Bandage",
+  "glyph": "+",
+  "category": "MEDICAL",
+  "description": "A sterile roll of gauze sealed in\nwaxed paper. Good for small wounds.",
+  "art": "art/bandage.txt",
+  "color": "#82e7eb",
+  "heal": 12,
+  "throw_range": 5,
+  "impact_damage": 1,
+  "use": "heal"
+}

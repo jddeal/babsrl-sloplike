@@ -1,0 +1,26 @@
+{
+  "name": "MK-9 Carbine",
+  "glyph": "→",
+  "category": "WEAPON",
+  "description": "A compact carbine chambered in 9x18mm.\nPress M to cycle its fire modes.",
+  "art": "art/carbine.txt",
+  "color": "#b0c4c1",
+  "magazine": 16,
+  "range": 14,
+  "min_damage": 17,
+  "max_damage": 24,
+  "throw_range": 4,
+  "impact_damage": 7,
+  "modes": [
+    "single",
+    "burst"
+  ],
+  "penetrates_wood": true,
+  "accuracy": 104,
+  "accuracy_falloff": 5,
+  "crouch_accuracy_bonus": 12,
+  "breath_accuracy_bonus": 20,
+  "recoil": 10,
+  "cooldown": 1,
+  "ammo": "rounds"
+}

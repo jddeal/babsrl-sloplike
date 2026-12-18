@@ -1,0 +1,14 @@
+{
+  "name": "Wooden wall",
+  "glyph": "|",
+  "color": "#ad8a63",
+  "background": "#35291e",
+  "description": "Destructible wood",
+  "cover": 1,
+  "traits": [
+    "flammable",
+    "destructible",
+    "opaque",
+    "impassable"
+  ]
+}

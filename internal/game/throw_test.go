@@ -61,7 +61,7 @@ func TestBlindThrowStopsAtVisibleCover(t *testing.T) {
 	*g.Cursor = pt(13, 10)
 	want := pt(11, 10)
 	if !slices.Equal(g.PreviewThrow(*g.Cursor), []Point{g.Player, want}) ||
-		!g.Act(Throw, Point{}) || g.ChemLights[want] == 0 || g.Turn != 2 {
+		!g.Act(Throw, Point{}) || g.ChemLights[want].Expires == 0 || g.Turn != 2 {
 		t.Fatal("a visible tree should stop the throw on the near side")
 	}
 }
@@ -164,7 +164,7 @@ func TestBlast(t *testing.T) {
 	if len(g.Enemies) != 3 || g.HP != 100 || !turn.Advance() || turn.Effect.Kind != Blast || len(turn.Effect.Hits) != 3 {
 		t.Fatal("blast did not resolve on landing")
 	}
-	if g.HP != 100-(BlastDamage(2)-Jacket.Info().Protection) || len(g.Enemies) != 1 || behindWall.HP != 16 {
+	if g.HP != 100-(RDG5.Info().BlastDamage(2)-Jacket.Info().Protection) || len(g.Enemies) != 1 || behindWall.HP != 16 {
 		t.Fatal("self damage, wall protection or blast kills wrong")
 	}
 	for turn.Advance() {
@@ -199,7 +199,7 @@ func TestSmoke(t *testing.T) {
 				}
 			}
 		}
-		if g.Smoke[10][13] != uint8(min(3, SmokeDuration-age)) {
+		if g.Smoke[10][13] != uint8(min(3, RDG1.Info().EffectDuration-age)) {
 			t.Fatalf("wrong density at age %d", age)
 		}
 		if !g.Visible(g.Player) {
@@ -215,7 +215,7 @@ func TestHoldBreath(t *testing.T) {
 	g := arena()
 	b := g.Enemies[0]
 	base := g.Chance(b)
-	if !g.Act(HoldBreath, Point{}) || g.Turn != 2 || g.Chance(b) != base+BreathBonus {
+	if !g.Act(HoldBreath, Point{}) || g.Turn != 2 || g.Chance(b) != base+g.Weapon.Info().BreathAccuracyBonus {
 		t.Fatal("missing accuracy bonus or turn cost")
 	}
 	if g.Act(HoldBreath, Point{}) || g.Act(Fire, Point{}) || !g.HoldingBreath {

@@ -46,9 +46,9 @@ func TestBurstPlayback(t *testing.T) {
 }
 
 func TestAutoMode(t *testing.T) {
-	original := items[Carbine]
-	defer func() { items[Carbine] = original }()
-	items[Carbine].Modes = []FireMode{Single, Burst, Auto}
+	original := catalog.items[Carbine]
+	defer func() { catalog.items[Carbine] = original }()
+	catalog.items[Carbine].Modes = []FireMode{Single, Burst, Auto}
 	g := arena()
 	g.Weapon = Carbine
 	g.Loaded[Carbine] = 10
@@ -130,7 +130,7 @@ func TestBlastObjectsLootAndFire(t *testing.T) {
 	g.place(center, PM, 1)
 	g.storeMagazine(center, PM, 6)
 	g.place(pt(14, 10), Medkit, 1)
-	g.blast(center)
+	g.blast(center, RDG5.Info())
 	if g.Ground[center] != (Pack{}) || len(g.magazines) != 0 || g.Ground[pt(14, 10)][Medkit] != 1 {
 		t.Fatal("loot destruction didn't respect cover")
 	}

@@ -1,0 +1,15 @@
+{
+  "name": "Duty",
+  "health": 100,
+  "weapon": "akm74",
+  "armor": "vest",
+  "starting_pack": {
+    "akm74": 1,
+    "vest": 1,
+    "medkit": 1,
+    "rations": 1,
+    "bandage": 2,
+    "rdg5": 1,
+    "rounds_545": 48
+  }
+}

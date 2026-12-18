@@ -1,0 +1,11 @@
+{
+  "name": "Deep water",
+  "glyph": "~",
+  "color": "#3c747c",
+  "background": "#10282e",
+  "description": "Impassable",
+  "traits": [
+    "water",
+    "impassable"
+  ]
+}

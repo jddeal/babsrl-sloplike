@@ -1,0 +1,13 @@
+{
+  "name": "RDG-5 Blast",
+  "glyph": "*",
+  "category": "BLAST",
+  "description": "Shatters wood, ignites dry terrain\nand destroys loose items in range.",
+  "art": "art/rdg5.txt",
+  "color": "#ff9776",
+  "throw_range": 9,
+  "landing": "blast",
+  "effect_radius": 2,
+  "effect_damage": 48,
+  "effect_falloff": 16
+}

@@ -5,15 +5,20 @@ import (
 	"math"
 )
 
+type waterTile struct {
+	style tileStyle
+	glyph string
+}
+
 // Two slow, intersecting ripples light up occasional groups of tildes.
 // Only the glyph color changes. Terrain and gameplay RNG are untouched.
-func (r *Renderer) drawWater(p image.Point, base tileStyle) {
+func (r *Renderer) drawWater(p image.Point, base tileStyle, glyph string) {
 	x, y := float64(p.X), float64(p.Y)
 	t := float64(r.phase) * 2 * math.Pi / 240
 	wave := math.Sin(.68*x+1.27*y-9*t) + math.Sin(.26*x-1.71*y-5*t)
 	shine := max(0.0, wave-0.75)
 	brightness := 100 + int(wave*5+shine*shine*30)
-	r.drawCell(p, "~", 18, base.fg.scale(brightness), base.bg)
+	r.drawCell(p, glyph, 18, base.fg.scale(brightness), base.bg)
 }
 
 // Shimmer updates the cached terrain between turns, including the margin
@@ -22,7 +27,7 @@ func (r *Renderer) Shimmer() image.Rectangle {
 	var changed image.Rectangle
 	r.phase = (r.phase + 1) % 240
 	for p, base := range r.water {
-		r.drawWater(p, base)
+		r.drawWater(p, base.style, base.glyph)
 		changed = changed.Union(cellRect(p))
 	}
 	for p, life := range r.fires {

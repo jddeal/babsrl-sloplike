@@ -1,0 +1,11 @@
+{
+  "name": "Plank bridge",
+  "glyph": "=",
+  "color": "#a08a66",
+  "background": "#302b20",
+  "description": "Flammable",
+  "blast_replacement": "water",
+  "traits": [
+    "flammable"
+  ]
+}

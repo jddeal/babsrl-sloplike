@@ -1,9 +1,11 @@
 package main
 
 import (
+	"flag"
 	"image"
 	"image/draw"
 	"log"
+	"os"
 	"slices"
 	"time"
 
@@ -16,6 +18,9 @@ import (
 
 type app struct {
 	run            *game.Game
+	menuMode       int
+	menuFaction    int
+	chooseFaction  bool
 	renderer       *ui.Renderer
 	patch          []byte
 	shimmer        image.Rectangle
@@ -39,6 +44,12 @@ func (a *app) Layout(_, _ int) (int, int) { return ui.Width, ui.Height }
 
 func (a *app) Draw(screen *ebiten.Image) {
 	if !a.dirty && !a.animate && a.shimmer.Empty() {
+		return
+	}
+	if a.run == nil {
+		a.renderer.DrawStart(a.menuMode, a.chooseFaction, a.menuFaction)
+		screen.WritePixels(a.renderer.Pix)
+		a.dirty = false
 		return
 	}
 	var effect game.Effect
@@ -67,7 +78,8 @@ func (a *app) Draw(screen *ebiten.Image) {
 	if changed.Empty() {
 		return
 	}
-	if changed == a.renderer.Bounds() && bounds.Empty() {
+	nightVision := a.run.Head == game.NVGs
+	if changed == a.renderer.Bounds() && bounds.Empty() && !nightVision {
 		screen.WritePixels(a.renderer.Pix)
 		return
 	}
@@ -80,7 +92,46 @@ func (a *app) Draw(screen *ebiten.Image) {
 	if !bounds.Empty() {
 		draw.Draw(&patch, bounds, overlay, bounds.Min, draw.Over)
 	}
+	if nightVision {
+		ui.TintNightVision(patch.Pix)
+	}
 	screen.SubImage(changed).(*ebiten.Image).WritePixels(patch.Pix)
+}
+
+func (a *app) startMenu() {
+	*a = app{renderer: a.renderer, dirty: true}
+}
+
+func (a *app) updateStartMenu() {
+	factions := game.PlayableFactions()
+	selection, count := &a.menuMode, 2
+	if a.chooseFaction {
+		selection, count = &a.menuFaction, len(factions)
+	}
+	pressed := inpututil.IsKeyJustPressed
+	switch {
+	case pressed(ebiten.KeyArrowUp) || pressed(ebiten.KeyNumpad8):
+		*selection = (*selection + count - 1) % count
+	case pressed(ebiten.KeyArrowDown) || pressed(ebiten.KeyNumpad2):
+		*selection = (*selection + 1) % count
+	case pressed(ebiten.KeyEscape) && a.chooseFaction:
+		a.chooseFaction = false
+	case pressed(ebiten.KeyEnter) || pressed(ebiten.KeyNumpadEnter):
+		if !a.chooseFaction {
+			a.chooseFaction, a.menuFaction = true, 0
+		} else {
+			seed := time.Now().UnixNano()
+			faction := factions[a.menuFaction]
+			if a.menuMode == 0 {
+				a.run = game.NewRun(seed, faction)
+			} else {
+				a.run = game.NewSandbox(seed, faction)
+			}
+		}
+	default:
+		return
+	}
+	a.dirty = true
 }
 
 type command struct {
@@ -218,6 +269,19 @@ func (a *app) useItem(item game.Item) {
 }
 
 func (a *app) Update() error {
+	if a.run == nil {
+		a.updateStartMenu()
+		return nil
+	}
+	if a.run.IsSandbox() && inpututil.IsKeyJustPressed(ebiten.KeyF2) {
+		a.startMenu()
+		return nil
+	}
+	if a.run.IsSandbox() && inpututil.IsKeyJustPressed(ebiten.KeyF3) {
+		a.run.ToggleSandboxFOV()
+		a.dirty = true
+		return nil
+	}
 	if inpututil.IsKeyJustPressed(ebiten.KeySlash) || inpututil.IsKeyJustPressed(ebiten.KeyH) || (a.help && inpututil.IsKeyJustPressed(ebiten.KeyEscape)) {
 		a.nextStep = 0
 		a.help = !a.help
@@ -273,9 +337,7 @@ func (a *app) Update() error {
 	switch {
 	case g.Over():
 		if cmd.key == ebiten.KeyEnter || cmd.key == ebiten.KeyNumpadEnter {
-			a.run = game.New(time.Now().UnixNano())
-			a.numbers = nil
-			a.examineDetails = false
+			a.startMenu()
 		}
 	case a.inventory != ui.Closed:
 		a.manage(cmd)
@@ -355,6 +417,15 @@ func (a *app) Update() error {
 }
 
 func main() {
+	contentDir := flag.String("content", "", "load editable content from this directory")
+	flag.Parse()
+	if *contentDir != "" {
+		if err := game.LoadContent(os.DirFS(*contentDir)); err != nil {
+			log.Fatal(err)
+		}
+	} else if err := game.EmbeddedContentError(); err != nil {
+		log.Fatal(err)
+	}
 	// The logical screen retains pixels between Draw calls. Visual changes
 	// come from Update at 60 ticks per second, including on faster displays.
 	ebiten.SetTPS(60)
@@ -363,7 +434,6 @@ func main() {
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 	ebiten.SetWindowTitle("STALKERL // Blackwater Swamp")
 	a := &app{
-		run:      game.New(time.Now().UnixNano()),
 		renderer: ui.New(),
 		dirty:    true,
 	}

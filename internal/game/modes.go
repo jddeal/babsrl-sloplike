@@ -7,7 +7,6 @@ const (
 	Single FireMode = 1
 	Burst  FireMode = 3
 	Auto   FireMode = 5
-	Recoil          = 10
 )
 
 func (m FireMode) String() string {
@@ -45,7 +44,7 @@ func (t *Turn) shoot() {
 	g.Loaded[g.Weapon]--
 	shot := Effect{Kind: Shot, From: g.Player, To: e.Pos, Item: g.Weapon}
 	w := g.Weapon.Info()
-	hit := g.rng.Intn(100) < max(5, g.Chance(e)-Recoil*t.fired)
+	hit := g.rng.Intn(100) < max(5, g.Chance(e)-w.Recoil*t.fired)
 	g.HoldingBreath = false
 	damage := w.MinDamage + g.rng.Intn(w.MaxDamage-w.MinDamage+1)
 	if e.HP > 0 && hit {

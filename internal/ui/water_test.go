@@ -9,7 +9,7 @@ import (
 )
 
 func TestWaterOnlyShimmersOnExposedTiles(t *testing.T) {
-	if styles[game.Reeds] != styles[game.Grass] {
+	if terrainStyle(game.Reeds) != terrainStyle(game.Grass) {
 		t.Fatal("reeds don't match grass")
 	}
 	r := New()

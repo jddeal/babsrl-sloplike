@@ -8,177 +8,7 @@ import (
 	"stalkerl/internal/game"
 )
 
-type itemCard struct {
-	category, description, art string
-	color                      ink
-}
-
-var cards = map[game.Item]itemCard{
-	game.Headlamp: {"OPTICS", "A canvas headband and a wide lamp.\nEquip to see seven tiles in the dark.", `
-       .-----------------.
-     .'  _______________  '.
-    /  .'               '.  \
-   |  /      _______      \  |
-   | |     .'  ___  '.     | |
-   |==|===/  .'   '.  \===|==|
-   |__|___| (   *   ) |___|__|
-          \  '.___.'  /
-           '._______.'`, gold},
-	game.NVGs: {"OPTICS", "Night vision goggles. Green phosphor\nreveals detail up to ten tiles away.", `
-        ____       ____
-       /____\_____/____\
-      | [__] |+++| [__] |
-     .-------.---.-------.
-    /  .---.  \ /  .---.  \
-   |  / .-. \  |  / .-. \  |
-   |  \ '-' /  |  \ '-' /  |
-    \  '---'  / \  '---'  /
-     '-------'   '-------'`, green},
-	game.ChemLight: {"LIGHT", "A sealed glow stick. Throw it into\nthe dark to light the landing site.", `
-         __
-        /  )
-       |  /
-      .----.
-      |====|
-      | :: |
-      | :: |
-      | :: |
-      | :: |
-      | :: |
-      |____|`, 0x99f5bf},
-
-	game.Meat: {"FOOD", "A scrap of mutant meat. A small meal\nwhen your tins run out.", `
-        .--.__
-      .'  .-. '---.
-     /   (   )    |
-    |  .  '-'  .  /
-     \_   _____.-'
-       '-/  /
-        /  /
-      _(  /
-     (  \/
-      '._)`, 0xf19980},
-	game.BanditBadge: {"CURRENCY", "A bandit's faction patch. Each badge\nyou carry is worth one point.", `
-     .-------------.
-     |  /-------\  |
-     | |  _   _  | |
-     | | (_) (_) | |
-      \ \   ^   / /
-       \ |[===]| /
-        \ '---' /
-         \_____/
-          BANDIT`, gold},
-	game.RDG1: {"SMOKE", "Blocks sight for both sides. Spreads,\nlingers, then thins and clears.", `
-          ___
-     ____/___\___
-    /____________\
-    |            |
-    |   RDG-1    |
-    |=========== |
-    |   SMOKE    |
-    |____________|
-    '------------'`, cyan},
-	game.RDG5: {"BLAST", "Shatters wood, ignites dry terrain\nand destroys loose items in range.", `
-        _____  __
-       |_____|(  )
-      __|___|__''
-    .'         '.
-   /    RDG-5    \
-   |=============|
-   |    BLAST    |
-    \           /
-     '---------'`, 0xff9776},
-
-	game.PM: {"WEAPON", "A compact 9x18mm sidearm. Hits harder\nthan the carbine at short range.", `
-      _                  _
-    _/ |________________| |_
-   / ///    P M     ________|
-  |_________________________|
-    /: : : / \ )  /
-   /: : : /'-----'
-  /: : : /
- /______/
- '------'`, 0xb0c4c1},
-	game.Carbine: {"WEAPON", "9x18mm. [M] Single or 3-round burst.\nRecoil costs 10 points per extra shot.", `
-              ___        _
-     ________/___\______|_|____
- ___/   |||  MK-9  [======]____|==-
-|  ____/___________/--------'
-| /     /##/(_)|   |
-|/     /##/    |   |
-       '--'    |___|`, 0xb0c4c1},
-	game.Jacket: {"ARMOR", "A canvas field jacket with a padded\nlining. Light protection against hits.", `
-          ___    ___
-       __/   \__/   \__
-     .'  \   /||\   /  '.
-    /     '--'|| '--'    \
-   /    | ___ || ___ |    \
-  |     ||___|||___| |     |
-  |    /|     ||     |\    |
-  |   | | /|  ||  |\ | |   |
-  |___| |     ||     | |___|
-        |_____||_____|`, 0x9ebc86},
-	game.Vest: {"ARMOR", "A reinforced vest with overlapping\nplates and stitched utility pouches.", `
-      ____        ____
-     |====|      |====|
-     |    \______/    |
-     |  ____________  |
-     | |____________| |
-    [|________________|]
-     |  ___  ___  ___ |
-     | |===||===||===||
-    [| |___||___||___||]
-     |________________|`, 0x9ebc86},
-
-	game.Medkit: {"MEDICAL", "A hard case of field dressings and\nemergency medical supplies.", `
-          .--------.
-       ___|________|___
-    .-'_______________ '-.
-   /___________________\  \
-   |  [=]         [=]  |  |
-   |        ###        |  |
-   |      #######      |  |
-   |        ###        |  |
-   |                   |  |
-   |____FIRST__AID_____| /
-   '-------------------'`, green},
-	game.Bandage: {"MEDICAL", "A sterile roll of gauze sealed in\nwaxed paper. Good for small wounds.", `
-           __________
-        .-'          '-.
-       /     ______     \
-      |    .' .--. '.    |
-      |    | (____) |    |
-      |\   '.______.'   /|
-      | '-.__________.-' |
-      |  \\\\\\\\\\\\\\  |______
-       \  \\\\\\\\\\\\\  \      '.
-        '-.____________.-'\_______\`, cyan},
-	game.Rations: {"FOOD", "A tin of pork stew. The label is\nfaded, but the seal is intact.", `
-        .---------------.
-     .-'    (==)_____    '-.
-    (_______________________)
-    |=======================|
-    |     *  *  *  *  *     |
-    |    P O R K   325g     |
-    |       S T E W         |
-    |-----------------------|
-    | ||| | |||| || | | ||  |
-    '======================='`, gold},
-	game.Rounds: {"AMMUNITION", "Loose 9x18mm cartridges. Reloading\ndraws directly from this reserve.", `
-        ______________________
-       /  9 x 1 8    M M     /|
-      /_____________________/ |
-      |        ____         | |
-      |   PM  |____|  9 mm  | /
-      |_____________________|/
-             _    _    _
-            / \  / \  / \
-            |=|  |=|  |=|
-            | |  | |  | |
-            '-'  '-'  '-'`, 0xf1ab73},
-}
-
-func itemColor(i game.Item) ink { return cards[i].color }
+func itemColor(i game.Item) ink { return ink(i.Info().Color) }
 
 // The frame sits exactly two map cells inside each edge.
 const (
@@ -205,7 +35,7 @@ const (
 )
 
 func priorityThrow(item game.Item) bool {
-	return item == game.RDG1 || item == game.RDG5 || item == game.ChemLight
+	return item.Info().Landing != ""
 }
 
 // The picker and its keyboard handler must agree on the selected row.
@@ -332,14 +162,14 @@ func (r *Renderer) DrawInventory(g *game.Game, selected int, mode InventoryMode)
 		r.text(mid+20, 506, 16, dim, "Bandit badges")
 		r.right(bagRight-24, 506, 18, gold, fmt.Sprint(g.Pack[game.BanditBadge]))
 		r.text(mid+20, 538, 16, dim, "Reserve rounds")
-		r.right(bagRight-24, 538, 18, white, fmt.Sprint(g.Pack[game.Rounds]))
+		r.right(bagRight-24, 538, 18, white, fmt.Sprint(g.Pack[g.Weapon.Ammo()]))
 		if len(list) == 0 {
 			r.text(mid+20, 141, 18, dim, "Nothing left to take.")
 			r.text(bagLeft, 145, 20, dim, "Corpse searched")
 			return
 		}
 		item := list[selected]
-		if item != game.BanditBadge && item != game.Rounds {
+		if item != game.BanditBadge && item != g.Weapon.Ammo() {
 			r.text(mid+20, 570, 16, dim, item.Info().Name)
 			r.right(bagRight-24, 570, 18, white, fmt.Sprint(g.Pack[item]))
 		}
@@ -429,8 +259,8 @@ func (r *Renderer) itemDetails(g *game.Game, item game.Item, mode InventoryMode)
 		}
 		r.text(bagLeft, 607, 18, gold, equip)
 		drop = "[D] Drop"
-	case item == game.Rounds:
-		drop = fmt.Sprintf("[D] Drop %d rounds", min(g.Pack[item], game.AmmoStack))
+	case info.AmmoStack > 0:
+		drop = fmt.Sprintf("[D] Drop %d rounds", min(g.Pack[item], info.AmmoStack))
 	case info.Heal > 0:
 		action := "[U] Use"
 		if item.Food() {
@@ -442,9 +272,9 @@ func (r *Renderer) itemDetails(g *game.Game, item game.Item, mode InventoryMode)
 		}
 	case item == game.BanditBadge:
 		r.text(bagLeft, 607, 16, dim, "Only carried badges count toward score.")
-	case item == game.ChemLight:
+	case info.Landing == "light":
 		r.text(bagLeft, 607, 16, dim, "Lights on landing")
-	default:
+	case info.Landing == "blast" || info.Landing == "smoke":
 		r.text(bagLeft, 607, 16, dim, "Detonates on landing")
 	}
 	r.text(bagLeft, 646, 18, gold, drop)
@@ -452,31 +282,18 @@ func (r *Renderer) itemDetails(g *game.Game, item game.Item, mode InventoryMode)
 }
 
 func (r *Renderer) drawItemCard(g *game.Game, item game.Item, count, loaded, offset int) game.Item {
-	card, info := cards[item], item.Info()
-	r.right(bagValue+offset, 67, 16, card.color, card.category)
-	lines := strings.Split(strings.TrimPrefix(card.art, "\n"), "\n")
-	width := 0
-	for _, line := range lines {
-		width = max(width, len(line))
-	}
-	x := offset + (bagX+mid)/2 - width*5
-	for j, line := range lines {
-		y := 184 + (2*j-len(lines)+1)*8
-		r.text(x, y, 16, card.color, line)
-		if item == game.Medkit {
-			if start := strings.IndexByte(line, '#'); start >= 0 {
-				r.text(x+10*start, y, 16, red, strings.Repeat("#", strings.Count(line, "#")))
-			}
-		}
-	}
+	info := item.Info()
+	r.right(bagValue+offset, 67, 16, ink(info.Color), info.Category)
+	r.drawPortrait(info.Appearance, offset)
 	r.text(bagLeft+offset, 294, 22, white, info.Name)
-	for j, line := range strings.Split(card.description, "\n") {
-		r.text(bagLeft+offset, 326+j*22, 16, dim, line)
-	}
+	descriptionLines := r.drawDescription(bagLeft+offset, 326, info.Description)
 
 	equipped := game.None
 	if item != g.Weapon && info.Magazine > 0 {
 		equipped = g.Weapon
+	}
+	if info.Melee && item != g.MeleeWeapon() {
+		equipped = g.MeleeWeapon()
 	}
 	if item != g.Armor && info.Protection > 0 {
 		equipped = g.Armor
@@ -485,7 +302,7 @@ func (r *Renderer) drawItemCard(g *game.Game, item game.Item, count, loaded, off
 		equipped = g.Head
 	}
 	comp := equipped.Info()
-	y := 375
+	y := 375 + 16*max(0, descriptionLines-2)
 	row := func(label, value string, diff int) {
 		r.text(bagLeft+offset, y, 16, dim, label)
 		x := bagValue + offset
@@ -498,7 +315,7 @@ func (r *Renderer) drawItemCard(g *game.Game, item game.Item, count, loaded, off
 			x -= 56
 		}
 		r.right(x, y, 18, white, value)
-		y += 24
+		y += 20
 	}
 	stat := func(label string, value, base int) { row(label, fmt.Sprint(value), value-base) }
 	switch {
@@ -506,40 +323,48 @@ func (r *Renderer) drawItemCard(g *game.Game, item game.Item, count, loaded, off
 		stat("LOADED", loaded, g.Loaded[equipped])
 		stat("CAPACITY", info.Magazine, comp.Magazine)
 		stat("RANGE", info.Range, comp.Range)
+		stat("BASE ACCURACY", info.Accuracy, comp.Accuracy)
+		stat("MIN DAMAGE", info.MinDamage, comp.MinDamage)
+		stat("MAX DAMAGE", info.MaxDamage, comp.MaxDamage)
+	case info.Melee:
+		stat("ACCURACY", info.Accuracy, comp.Accuracy)
 		stat("MIN DAMAGE", info.MinDamage, comp.MinDamage)
 		stat("MAX DAMAGE", info.MaxDamage, comp.MaxDamage)
 	case info.Protection > 0:
 		stat("DAMAGE BLOCKED", info.Protection, comp.Protection)
 		after := func(label string, damage int) {
-			stat(label, max(0, g.HP-damage+info.Protection), max(0, g.HP-damage+comp.Protection))
+			stat(label, max(0, g.HP-max(0, damage-info.Protection)), max(0, g.HP-max(0, damage-comp.Protection)))
 		}
-		after("HP AFTER MAX BITE", game.MaxBiteDamage)
-		after("HP AFTER MAX SHOT", game.MaxShotDamage)
+		after("HP AFTER PHYSICAL HIT", game.MaxEnemyDamage("physical"))
+		if damage := game.MaxEnemyDamage("melee"); damage > 0 {
+			after("HP AFTER MELEE HIT", damage)
+		}
+		after("HP AFTER MAX SHOT", game.MaxEnemyDamage("ranged"))
 	case info.Vision > 0:
 		stat("SIGHT RANGE", info.Vision, comp.Vision)
 		row("BASE SIGHT", fmt.Sprintf("%d tiles", game.Sight), 0)
 		row("SLOT", "Head", 0)
-	case item == game.ChemLight:
-		row("LIGHT RADIUS", fmt.Sprintf("%d tiles", game.ChemRadius), 0)
-		row("DURATION", fmt.Sprintf("%d turns", game.ChemDuration), 0)
+	case info.Landing == "light":
+		row("LIGHT RADIUS", fmt.Sprintf("%d tiles", info.EffectRadius), 0)
+		row("DURATION", fmt.Sprintf("%d turns", info.EffectDuration), 0)
 	case item == game.BanditBadge:
 		row("VALUE", "1 point each", 0)
 		row("STACK VALUE", fmt.Sprint(count), 0)
 		row("CARRIED SCORE", fmt.Sprint(g.Pack[item]), 0)
-	case item == game.Rounds:
+	case info.AmmoStack > 0:
 		row("ROUNDS", fmt.Sprint(count), 0)
-		row("WEAPON", g.Weapon.Info().Name, 0)
-		if cap := g.Weapon.Info().Magazine; cap != 0 {
+		row("CALIBER", info.Caliber, 0)
+		if cap := g.Weapon.Info().Magazine; cap > 0 && g.Weapon.Ammo() == item {
 			row("FULL MAGAZINES", fmt.Sprint(count/cap), 0)
 		}
-	case item == game.RDG1:
-		row("MAX RADIUS", fmt.Sprintf("%d tiles", game.SmokeRadius), 0)
-		row("DURATION", fmt.Sprintf("%d turns", game.SmokeDuration), 0)
-		row("GROWTH", "3 turns", 0)
-	case item == game.RDG5:
-		row("RADIUS", fmt.Sprintf("%d tiles", game.BlastRadius), 0)
-		row("CENTER DAMAGE", fmt.Sprint(game.BlastDamage(0)), 0)
-		row("EDGE DAMAGE", fmt.Sprint(game.BlastDamage(game.BlastRadius)), 0)
+	case info.Landing == "smoke":
+		row("MAX RADIUS", fmt.Sprintf("%d tiles", info.EffectRadius), 0)
+		row("DURATION", fmt.Sprintf("%d turns", info.EffectDuration), 0)
+		row("GROWTH", fmt.Sprintf("%d turns", info.EffectRadius), 0)
+	case info.Landing == "blast":
+		row("RADIUS", fmt.Sprintf("%d tiles", info.EffectRadius), 0)
+		row("CENTER DAMAGE", fmt.Sprint(info.BlastDamage(0)), 0)
+		row("EDGE DAMAGE", fmt.Sprint(info.BlastDamage(info.EffectRadius)), 0)
 	default:
 		row("HEALING", fmt.Sprintf("+%d HP", info.Heal), 0)
 		row("HEALING NOW", fmt.Sprintf("+%d HP", min(info.Heal, 100-g.HP)), 0)

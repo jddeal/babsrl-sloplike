@@ -1,0 +1,16 @@
+{
+  "name": "Freedom",
+  "health": 100,
+  "weapon": "l85a1",
+  "armor": "jacket",
+  "starting_pack": {
+    "l85a1": 1,
+    "jacket": 1,
+    "medkit": 1,
+    "rations": 1,
+    "headlamp": 1,
+    "rdg1": 2,
+    "chem_light": 2,
+    "rounds_556": 32
+  }
+}

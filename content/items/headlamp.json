@@ -1,0 +1,11 @@
+{
+  "name": "Headlamp",
+  "glyph": "h",
+  "category": "OPTICS",
+  "description": "A canvas headband and a wide lamp.\nLights the way through the swamp.",
+  "art": "art/headlamp.txt",
+  "color": "#ffc568",
+  "vision": 7,
+  "throw_range": 6,
+  "impact_damage": 2
+}

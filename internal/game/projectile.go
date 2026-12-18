@@ -32,12 +32,12 @@ func (g *Game) continueMiss(shot Effect, damage int) Effect {
 }
 
 // Crates and boulders are low enough to shoot over. On a miss into
-// cover, only a carbine round can keep travelling through the wood.
+// cover, a weapon with wood penetration can keep the round travelling.
 func stopsRound(t Tile, weapon Item) bool {
 	if t.destructible() {
-		return weapon != Carbine
+		return !weapon.Info().PenetratesWood
 	}
-	return t.opaque() || t == Rock
+	return t.stopsRound()
 }
 
 func (g *Game) missedRound(shot Effect, damage int) Effect {

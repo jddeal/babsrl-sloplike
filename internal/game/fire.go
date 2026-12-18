@@ -8,7 +8,11 @@ const (
 // Burning terrain leaves passable ash. A direct blast removes planks
 // before they can ignite.
 func (g *Game) ignite(p Point, ticks uint8) {
-	g.Map[p.Y][p.X] = Ash
+	replacement := g.Map.At(p).Info().burn
+	if replacement == 0 {
+		replacement = Ash
+	}
+	g.Map[p.Y][p.X] = replacement
 	g.Flames[p.Y][p.X] = ticks
 }
 
@@ -38,9 +42,7 @@ func (g *Game) burn() Effect {
 			}
 			damage := FireDamage
 			if p == g.Player {
-				damage = min(g.HP, damage)
-				g.HP -= damage
-				g.healthLog(-damage, "You are burning!")
+				damage = g.hurtPlayer(damage, "You are burning!")
 			} else if e := g.at(p); e != nil {
 				damage = min(e.HP, damage)
 				g.damage(e, damage)

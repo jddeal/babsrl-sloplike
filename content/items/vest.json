@@ -1,0 +1,11 @@
+{
+  "name": "Patrol vest",
+  "glyph": "[",
+  "category": "ARMOR",
+  "description": "A reinforced vest with overlapping\nplates and stitched utility pouches.",
+  "art": "art/vest.txt",
+  "color": "#9ebc86",
+  "protection": 5,
+  "throw_range": 3,
+  "impact_damage": 6
+}

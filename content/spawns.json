@@ -1,0 +1,37 @@
+{
+  "near": [
+    {
+      "enemy": "bandit"
+    },
+    {
+      "enemy": "rat"
+    },
+    {
+      "enemy": "rat"
+    }
+  ],
+  "far": [
+    {
+      "enemy": "bandit"
+    },
+    {
+      "enemy": "rat"
+    },
+    {
+      "enemy": "rat"
+    },
+    {
+      "enemy": "bandit",
+      "weapon": "carbine"
+    },
+    {
+      "enemy": "rat"
+    },
+    {
+      "enemy": "rat"
+    },
+    {
+      "enemy": "bandit"
+    }
+  ]
+}

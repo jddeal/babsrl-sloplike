@@ -1,0 +1,12 @@
+{
+  "name": "Wall",
+  "glyph": "#",
+  "color": "#a1a89a",
+  "background": "#2a3330",
+  "description": "Solid, blocks sight",
+  "cover": 2,
+  "traits": [
+    "opaque",
+    "impassable"
+  ]
+}

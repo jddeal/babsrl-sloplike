@@ -1,0 +1,14 @@
+{
+  "name": "Tree",
+  "glyph": "T",
+  "color": "#508059",
+  "background": "#16251b",
+  "description": "Breakable, blocks sight",
+  "cover": 1,
+  "traits": [
+    "flammable",
+    "opaque",
+    "impassable",
+    "small_glyph"
+  ]
+}

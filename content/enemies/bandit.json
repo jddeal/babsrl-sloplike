@@ -1,0 +1,34 @@
+{
+  "name": "Bandit",
+  "description": "An armed scavenger who fires from a distance.",
+  "glyph": "B",
+  "color": "#ff7767",
+  "background": "#612623",
+  "faction": "bandits",
+  "hp": 44,
+  "tags": [
+    "human"
+  ],
+  "weapon": "pm",
+  "loot": [
+    {
+      "item": "bandit_badge",
+      "min": 1,
+      "max": 1
+    },
+    {
+      "item": "equipped_ammo",
+      "chance": 3,
+      "roll": 4,
+      "min": 3,
+      "max": 8
+    },
+    {
+      "item": "equipped_weapon",
+      "chance": 1,
+      "roll": 2,
+      "min": 1,
+      "max": 1
+    }
+  ]
+}

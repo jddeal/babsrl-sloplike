@@ -57,7 +57,7 @@ func TestChemLight(t *testing.T) {
 	if g.Visible(p) || !g.Act(Throw, Point{}) || g.Pack[ChemLight] != 0 || !g.Visible(p) || !g.Visible(pt(22, 10)) {
 		t.Fatal("blind throw did not light the landing site")
 	}
-	assertLightFalloff(t, g, p, ChemRadius)
+	assertLightFalloff(t, g, p, ChemLight.Info().EffectRadius)
 	g.Enemies = []*Enemy{{Pos: p, HP: 16}}
 	g.Cycle()
 	if g.Target == nil {
@@ -71,7 +71,7 @@ func TestChemLight(t *testing.T) {
 	g.ToggleExamine()
 	g.Enemies = nil
 	g.Target = nil
-	for range ChemDuration - 1 {
+	for range ChemLight.Info().EffectDuration - 1 {
 		g.Act(Wait, Point{})
 	}
 	if !g.Visible(p) {

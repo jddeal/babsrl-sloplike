@@ -1,0 +1,11 @@
+{
+  "name": "NVGs",
+  "glyph": "n",
+  "category": "OPTICS",
+  "description": "Night vision goggles. Green phosphor\nreveals detail in the dark.",
+  "art": "art/nvgs.txt",
+  "color": "#82d598",
+  "vision": 10,
+  "throw_range": 5,
+  "impact_damage": 3
+}

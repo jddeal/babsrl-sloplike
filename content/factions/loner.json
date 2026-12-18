@@ -1,0 +1,17 @@
+{
+  "name": "Loner",
+  "starting_pack": {
+    "pm": 1,
+    "jacket": 1,
+    "medkit": 1,
+    "bandage": 2,
+    "rations": 1,
+    "rounds": 40,
+    "rdg1": 1,
+    "rdg5": 1,
+    "chem_light": 1
+  },
+  "weapon": "pm",
+  "armor": "jacket",
+  "health": 100
+}

@@ -1,0 +1,13 @@
+{
+  "name": "Wooden crate",
+  "glyph": "X",
+  "color": "#a9895a",
+  "background": "#332519",
+  "description": "Destructible wood",
+  "cover": 1,
+  "traits": [
+    "flammable",
+    "destructible",
+    "impassable"
+  ]
+}

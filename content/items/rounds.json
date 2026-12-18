@@ -1,0 +1,12 @@
+{
+  "name": "9x18mm rounds",
+  "glyph": ".",
+  "category": "AMMUNITION",
+  "description": "Loose 9x18mm cartridges. Reloading\ndraws directly from this reserve.",
+  "art": "art/rounds.txt",
+  "color": "#f1ab73",
+  "throw_range": 6,
+  "impact_damage": 1,
+  "ammo_stack": 8,
+  "caliber": "9×18mm"
+}

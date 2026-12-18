@@ -1,0 +1,26 @@
+{
+  "name": "AKM-74",
+  "glyph": "→",
+  "category": "WEAPON",
+  "description": "Duty issues this rifle with 5.45×39mm ammo.",
+  "art": "art/akm74.txt",
+  "color": "#b0c4c1",
+  "magazine": 30,
+  "range": 14,
+  "min_damage": 24,
+  "max_damage": 33,
+  "throw_range": 4,
+  "impact_damage": 7,
+  "modes": [
+    "single",
+    "auto"
+  ],
+  "penetrates_wood": true,
+  "accuracy": 104,
+  "accuracy_falloff": 5,
+  "crouch_accuracy_bonus": 12,
+  "breath_accuracy_bonus": 20,
+  "recoil": 12,
+  "cooldown": 1,
+  "ammo": "rounds_545"
+}

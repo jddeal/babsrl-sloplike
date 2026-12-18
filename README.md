@@ -1,12 +1,12 @@
 # STALKERL
 
-Cross Blackwater Swamp as a loner with a PM pistol, eight rounds loaded, 40 in reserve and a field jacket. You also carry one RDG-1, one RDG-5 and one chem light. Reach the green `>` on the eastern edge to escape. You can leave enemies alive.
+Choose **New Run** to cross a randomized Blackwater Swamp and reach the eastern exit, or **Sandbox** to try the gear and enemies. Choose Loner, Duty, or Freedom to set your starting equipment. Use Up and Down to select and Enter to confirm.
 
 ## Play
 
 | Key | Action |
 | --- | --- |
-| Numeric keypad | Tap or hold to move in eight directions. Bump an enemy to use your knife. |
+| Numeric keypad | Tap or hold to move in eight directions. Bump an enemy to strike with your melee weapon. |
 | Tab | Cycle visible enemies in weapon range, nearest first. |
 | F | Fire at the selected enemy. The target stays selected while in range and in sight. |
 | M | Switch carbine fire mode without spending a turn. |
@@ -33,7 +33,9 @@ Cross Blackwater Swamp as a loner with a PM pistol, eight rounds loaded, 40 in r
 | C | Toggle standing and crouching. Moving stands you up. |
 | 5, period, space | Wait one turn. |
 | ? or H | Show or hide the controls. |
-| Enter | Start a new randomized run after escape or death. |
+| Enter | Return to the start menu after escape or death. |
+| F2 in Sandbox | Return to the start menu. |
+| F3 in Sandbox | Toggle fog of war. Combat still checks line of sight. |
 
 Moving, attacking, changing stance, waiting and reloading each cost a turn. Targeting is free. Shots alert nearby enemies. Rats (`r`) bite at close range. Bandits (`B`) can shoot once every two turns.
 
@@ -43,26 +45,32 @@ Attacks play one at a time. Bullets travel along the firing line before damage i
 
 The full map stays fixed on screen. Base sight extends five tiles. Visible tiles appear in color, remembered terrain appears in grayscale and unexplored tiles stay dark. Enemies and supplies only appear while in sight. Look for the green `>` along the eastern edge.
 
-Pick up a headlamp (`h`) or night vision goggles (`n`) with `G`. Press `I`, select the device and press `E` to equip it. They share one slot. The lamp gives seven tiles of sight and NVGs give ten. The headlamp starts nearby and the goggles are farther into the swamp.
+Pick up a headlamp (`h`) or night vision goggles (`n`) with `G`. Press `I`, select the device and press `E` to equip it. They share one slot. The lamp gives seven tiles of sight and NVGs give ten. The headlamp starts nearby and the goggles are farther into the swamp. NVGs render the entire game view in shades of green.
 
 Select a chem light (`l`) in the inventory and press `T`. Aim with the movement keys, then press `F` or Enter. It lights a radius of three tiles for 12 turns.
 
 Both grenades briefly reveal the landing area before their effects apply. Firelight reaches four tiles, and chem lights reach three. Both fade with distance and can reveal terrain beyond normal sight. Walls and smoke still block light and sight.
 
+## Sandbox
+
+The west side has vertical columns for gear, healing items, and other supplies. Hold Alt for item names. Hits show damage after armor without reducing player HP. The east side has one enemy of each type. They stay in place, can attack, and respawn at full health after three further turns. A respawn waits for its tile to be clear.
+
 ## Equipment
 
-Start with the PM pistol and field jacket equipped. Each swamp contains an MK-9 carbine and a patrol vest. One is visible from the start. The other is farther out. Gear management is free. Equipping a replacement leaves the previous item in your pack. Dropping or throwing equipped gear removes it from its slot. Select spare gear to compare it to the equipped item. Green positive and red negative values show the differences. Armor previews show your remaining HP after the strongest bite or bandit shot.
+Loners start with a PM pistol and field jacket. Duty starts with an AKM-74, 5.45×39mm ammo, and a patrol vest. Freedom starts with an L85A1, 5.56×45mm NATO ammo, a field jacket, and a headlamp. Each swamp contains an MK-9 carbine and a patrol vest. One is visible from the start. The other is farther out. Gear management is free. Equipping a replacement leaves the previous item in your pack. Dropping or throwing equipped gear removes it from its slot. Select spare gear to compare it to the equipped item. Green positive and red negative values show the differences. Armor previews show your remaining HP after the strongest bite or bandit shot.
 
 | Symbol | Gear | Effect |
 | --- | --- | --- |
 | `→` | PM Pistol | 8 rounds, 11 tiles, 21-30 damage |
 | `→` | MK-9 Carbine | 16 rounds, 14 tiles, 17-24 damage per round, single or burst |
+| `→` | AKM-74 | 30 rounds, 5.45×39mm, single or auto |
+| `→` | L85A1 | 30 rounds, 5.56×45mm NATO, single or auto |
 | `[` | Field jacket | Reduces incoming damage by 3 |
 | `[` | Patrol vest | Reduces incoming damage by 5 |
 
 The MK-9 starts in single mode. Press `M` to switch to a three-round burst. The sidebar shows the active mode and first-shot accuracy. Each successive round loses another 10 percentage points of accuracy, down to 5%. Holding breath helps the first shot only. A burst spends one turn, fires what remains in the magazine and continues along the original line if the target falls early.
 
-Both weapons use the same 9x18mm reserve. Each type keeps one active magazine when you swap. Spare copies are unloaded and are dropped or thrown first. Picking up a second loaded gun of the same type adds its rounds to your reserve. Without a gun equipped, move into enemies to use your knife.
+The PM and MK-9 share the 9×18mm reserve. The faction rifles use their own ammunition reserves. Each type keeps one active magazine when you swap. Spare copies are unloaded and are dropped or thrown first. Picking up a second loaded gun of the same type adds its rounds to your reserve. Move into an enemy to attack with your equipped melee weapon or the fallback knife.
 
 ## Loot and score
 
@@ -104,6 +112,10 @@ Fire (`^`) deals 8 damage at the end of each of the next three turns and can spr
 The grid mirrors the eight neighboring tiles. Its center shows `S` for standing or `C` for crouched. Red `.` means open, yellow `+` means breakable and green `#` means unbreakable. Reeds and grass offer no physical protection.
 
 Both colors of cover reduce hit chance by 15 percentage points when standing and 25 when crouched. Cover applies from the last tile an incoming shot crosses. You can see and shoot over crates and rocks. Trees, closed doors and walls block sight. A shot that strikes wooden cover can continue through it if fired by the carbine.
+
+## Editing content
+
+Item and enemy stats, descriptions, portraits, terrain traits, and starting gear live in [content/](content/README.md). Run `make validate-content` after editing.
 
 ## Build
 

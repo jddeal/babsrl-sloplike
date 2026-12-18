@@ -1,15 +1,5 @@
 package game
 
-const (
-	BlastRadius   = 2
-	SmokeRadius   = 3
-	SmokeDuration = 9
-)
-
-func BlastDamage(distance int) int {
-	return max(0, 48-16*distance)
-}
-
 func (g *Game) StartThrow(i Item) {
 	if g.Over() || g.Pack[i] == 0 {
 		return
@@ -50,13 +40,13 @@ func (g *Game) ThrowProblem(p Point) string {
 func (g *Game) canLand(p Point) bool {
 	t := g.Map.At(p)
 	if t.Cover() > 0 {
-		return g.Throwing == RDG5 && t.flammable()
+		return g.Throwing.Info().Landing == "blast" && t.flammable()
 	}
-	switch g.Throwing {
-	case RDG1, RDG5, ChemLight:
+	switch g.Throwing.Info().Landing {
+	case "smoke", "blast", "light":
 		return true
 	}
-	return t != Water && p != g.Exit
+	return !t.IsWater() && p != g.Exit
 }
 
 // Area clips a rounded footprint to terrain, including closed corners.
@@ -76,20 +66,21 @@ func (g *Game) Area(center Point, radius int) []Point {
 
 func (g *Game) land(toss Effect) Effect {
 	p, i := toss.To, toss.Item
-	switch i {
-	case ChemLight:
+	info := i.Info()
+	switch info.Landing {
+	case "light":
 		if g.ChemLights == nil {
-			g.ChemLights = make(map[Point]int)
+			g.ChemLights = make(map[Point]LightSource)
 		}
-		g.ChemLights[p] = g.Turn + 1 + ChemDuration
-		g.log("Chem light active for %d turns.", ChemDuration)
+		g.ChemLights[p] = LightSource{Expires: g.Turn + 1 + info.EffectDuration, Radius: info.EffectRadius}
+		g.log("Chem light active for %d turns.", info.EffectDuration)
 		return Effect{Kind: Impact, To: p}
-	case RDG5:
-		return g.blast(p)
-	case RDG1:
+	case "blast":
+		return g.blast(p, info)
+	case "smoke":
 		g.log("Smoke rolls across the marsh.")
 		// The initial cloud already affects enemies on the throw turn.
-		c := g.newCloud(p)
+		c := g.newCloud(p, info.EffectRadius, info.EffectDuration)
 		g.clouds = append(g.clouds, c)
 		g.refreshSmoke()
 		return Effect{Kind: Puff, To: p, Area: c.rings[0]}
@@ -106,9 +97,9 @@ func (g *Game) land(toss Effect) Effect {
 	return impact
 }
 
-func (g *Game) blast(center Point) Effect {
+func (g *Game) blast(center Point, info ItemInfo) Effect {
 	g.log("RDG-5 explodes!")
-	effect := Effect{Kind: Blast, To: center, Area: g.Area(center, BlastRadius)}
+	effect := Effect{Kind: Blast, To: center, Area: g.Area(center, info.EffectRadius)}
 	for _, e := range g.Enemies {
 		if Distance(e.Pos, center) <= 18 {
 			e.alert = true
@@ -125,12 +116,11 @@ func (g *Game) blast(center Point) Effect {
 			lost++
 		}
 		tile := g.Map.At(p)
-		if tile.destructible() || tile == Bridge {
+		if tile.destructible() || tile.Info().blast != 0 {
 			broken++
 		}
-		if tile == Bridge {
-			// Blown-out planks expose the water below.
-			g.Map[p.Y][p.X] = Water
+		if replacement := tile.Info().blast; replacement != 0 {
+			g.Map[p.Y][p.X] = replacement
 		} else if tile.flammable() {
 			g.ignite(p, fireLifetime)
 			fires++
@@ -140,11 +130,9 @@ func (g *Game) blast(center Point) Effect {
 		g.log("Loot piles lost %d   Wood broken %d   Fires %d", lost, broken, fires)
 	}
 	for _, p := range effect.Area {
-		damage := BlastDamage(Distance(p, center))
+		damage := info.BlastDamage(Distance(p, center))
 		if p == g.Player {
-			damage = min(g.HP, damage-g.Armor.Info().Protection)
-			g.HP -= damage
-			g.healthLog(-damage, "Caught in the blast.")
+			damage = g.hurtPlayer(max(0, damage-g.Armor.Info().Protection), "Caught in the blast.")
 		} else if e := g.at(p); e != nil {
 			damage = min(e.HP, damage)
 			g.damage(e, damage)

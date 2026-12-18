@@ -1,0 +1,12 @@
+{
+  "name": "Chem light",
+  "glyph": "l",
+  "category": "LIGHT",
+  "description": "A sealed glow stick. Throw it into\nthe dark to light the landing site.",
+  "art": "art/chem_light.txt",
+  "color": "#99f5bf",
+  "throw_range": 9,
+  "landing": "light",
+  "effect_radius": 3,
+  "effect_duration": 12
+}

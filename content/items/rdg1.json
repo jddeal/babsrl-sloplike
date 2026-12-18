@@ -1,0 +1,12 @@
+{
+  "name": "RDG-1 Smoke",
+  "glyph": "s",
+  "category": "SMOKE",
+  "description": "Blocks sight for both sides. Spreads,\nlingers, then thins and clears.",
+  "art": "art/rdg1.txt",
+  "color": "#82e7eb",
+  "throw_range": 9,
+  "landing": "smoke",
+  "effect_radius": 3,
+  "effect_duration": 9
+}

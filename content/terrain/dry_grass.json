@@ -1,0 +1,10 @@
+{
+  "name": "Dry grass",
+  "glyph": ";",
+  "color": "#97854b",
+  "background": "#241f14",
+  "description": "Flammable",
+  "traits": [
+    "flammable"
+  ]
+}

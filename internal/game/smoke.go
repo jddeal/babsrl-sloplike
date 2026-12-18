@@ -3,12 +3,12 @@ package game
 // Roll the plume once, at detonation. Rendering and overlapping clouds must
 // never reroll its shape. Each new cell touches the preceding front.
 type cloud struct {
-	start int
-	rings [SmokeRadius][]Point
+	start, duration int
+	rings           [][]Point
 }
 
-func (g *Game) newCloud(center Point) cloud {
-	c := cloud{start: g.Turn + 1}
+func (g *Game) newCloud(center Point, radius, duration int) cloud {
+	c := cloud{start: g.Turn + 1, duration: duration, rings: make([][]Point, radius)}
 	front := []Point{center}
 	seen := map[Point]bool{center: true}
 	wind := directions[g.rng.Intn(len(directions))]
@@ -23,7 +23,7 @@ func (g *Game) newCloud(center Point) cloud {
 				}
 				seen[p] = true
 				offset := p.Sub(center)
-				if offset.X*offset.X+offset.Y*offset.Y > SmokeRadius*(SmokeRadius+1) {
+				if offset.X*offset.X+offset.Y*offset.Y > radius*(radius+1) {
 					continue
 				}
 				chance := 74 - age*9 + 12*(d.X*wind.X+d.Y*wind.Y)
@@ -48,12 +48,12 @@ func (g *Game) refreshSmoke() {
 	active := g.clouds[:0]
 	for _, c := range g.clouds {
 		age := max(0, g.Turn-c.start)
-		remaining := SmokeDuration - age
+		remaining := c.duration - age
 		if remaining <= 0 {
 			continue
 		}
 		active = append(active, c)
-		n := min(SmokeRadius, 1+age, remaining)
+		n := min(len(c.rings), 1+age, remaining)
 		for i, ring := range c.rings[:n] {
 			density := min(3, remaining)
 			if i > 0 && i == n-1 {

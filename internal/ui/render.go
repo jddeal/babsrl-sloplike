@@ -58,7 +58,7 @@ type Renderer struct {
 	overlay             *image.RGBA
 	overlayBounds       image.Rectangle
 	drawingOverlay      bool
-	water               map[image.Point]tileStyle
+	water               map[image.Point]waterTile
 	phase               int
 	ShowLoot, ShowCover bool
 	run                 *game.Game
@@ -70,7 +70,7 @@ type Renderer struct {
 
 func New() *Renderer {
 	bounds := image.Rect(0, 0, Width, Height)
-	r := &Renderer{RGBA: image.NewRGBA(bounds), faces: make(map[int]font.Face), overlay: image.NewRGBA(bounds), water: make(map[image.Point]tileStyle), fires: make(map[image.Point]uint8)}
+	r := &Renderer{RGBA: image.NewRGBA(bounds), faces: make(map[int]font.Face), overlay: image.NewRGBA(bounds), water: make(map[image.Point]waterTile), fires: make(map[image.Point]uint8)}
 	for _, size := range []int{14, 16, 18, 20, 22, 26} {
 		data := gomonobold.TTF
 		if size == 16 {
@@ -127,23 +127,19 @@ func (r *Renderer) Draw(g *game.Game, help bool, effect game.Effect) {
 
 type tileStyle struct{ fg, bg ink }
 
-var grass = tileStyle{0x607158, 0x141e19}
-var styles = map[game.Tile]tileStyle{
-	game.Grass:    grass,
-	game.Sedge:    {0x637858, 0x151f19},
-	game.Road:     {0x7c7157, 0x25241c},
-	game.Water:    {0x3c747c, 0x10282e},
-	game.Bridge:   {0xa08a66, 0x302b20},
-	game.Reeds:    grass,
-	game.Tree:     {0x508059, 0x16251b},
-	game.Rock:     {0x758279, 0x1a2521},
-	game.Wall:     {0xa1a89a, 0x2a3330},
-	game.DryGrass: {0x97854b, 0x241f14},
-	game.WoodWall: {0xad8a63, 0x35291e},
-	game.Door:     {0xc69d69, 0x403221},
-	game.Crate:    {0xa9895a, 0x332519},
-	game.Ash:      {0x80756f, 0x241f20},
-	'>':           {green, soft},
+func terrainStyle(t game.Tile) tileStyle {
+	if t == '>' {
+		return tileStyle{green, soft}
+	}
+	info := t.Info()
+	return tileStyle{ink(info.Color), ink(info.Background)}
+}
+
+func terrainGlyph(t game.Tile) string {
+	if t == '>' {
+		return ">"
+	}
+	return t.Info().Glyph
 }
 
 func (r *Renderer) cell(p image.Point, s string, size int, fg, bg ink) {
@@ -190,7 +186,7 @@ func (c ink) blend(other ink, percent int) ink {
 }
 
 func terrainSize(t game.Tile) int {
-	if t == game.Tree || t == game.Rock || t == game.Reeds {
+	if t.SmallGlyph() {
 		return 16
 	}
 	return 18
@@ -213,20 +209,22 @@ func (r *Renderer) world(g *game.Game, effect game.Effect) {
 			}
 			if !r.visible[y][x] {
 				if seen := r.remembered[y][x]; seen != 0 {
-					base := styles[seen]
-					r.drawCell(p, string(seen), terrainSize(seen), base.fg.gray().scale(70), base.bg.gray().scale(70))
+					base := terrainStyle(seen)
+					r.drawCell(p, terrainGlyph(seen), terrainSize(seen), base.fg.gray().scale(70), base.bg.gray().scale(70))
 				}
 				continue
 			}
 			// Remember the terrain before adding transient effects, loot or actors.
-			r.remembered[y][x] = t
+			if !g.SandboxMapRevealed() || g.InFieldOfView(p) {
+				r.remembered[y][x] = t
+			}
 			if life := g.Flames[y][x]; life > 0 && light != game.FlashGlow {
 				r.fires[p] = life
 				r.drawFire(p, life)
 				continue
 			}
-			s := string(t)
-			base := styles[t]
+			s := terrainGlyph(t)
+			base := terrainStyle(t)
 			switch light {
 			case game.FlashGlow:
 				base = tileStyle{0x514122, 0xffe1a5}
@@ -239,10 +237,7 @@ func (r *Renderer) world(g *game.Game, effect game.Effect) {
 				base.fg = base.fg.scale(70 + 75*strength/100)
 				base.bg = base.bg.scale(55).blend(tint, strength)
 			default:
-				if g.Head == game.NVGs {
-					base.fg = ink(0x79bc85).scale(75 + int(base.fg.color().G)/4)
-					base.bg = 0x112a1c
-				} else if g.Head == game.Headlamp {
+				if g.Head == game.Headlamp {
 					base.fg = base.fg.scale(125)
 					base.bg = base.bg.scale(125)
 				}
@@ -252,12 +247,23 @@ func (r *Renderer) world(g *game.Game, effect game.Effect) {
 				s = "%"
 				base.fg = 0xca7361
 			}
-			if t == game.Water && light != game.FlashGlow {
-				r.water[p] = base
-				r.drawWater(p, base)
+			if t.IsWater() && light != game.FlashGlow {
+				r.water[p] = waterTile{base, s}
+				r.drawWater(p, base, s)
 				continue
 			}
 			r.drawCell(p, s, terrainSize(t), base.fg, base.bg)
+		}
+	}
+	if g.IsSandbox() {
+		for i, label := range []string{"GEAR", "HEALING", "SUPPLIES", "TARGETS"} {
+			p := image.Pt(3+i*15, 8)
+			if i == 3 {
+				p.X = 50
+			}
+			if r.visible[p.Y][p.X] {
+				r.text(p.X*cw, p.Y*ch+ch/2, 14, dim, label)
+			}
 		}
 	}
 	for p := range g.ChemLights {
@@ -292,10 +298,8 @@ func (r *Renderer) world(g *game.Game, effect game.Effect) {
 		if !g.Visible(e.Pos) {
 			continue
 		}
-		s, fg, b := "r", ink(0xff9572), ink(0x532c22)
-		if e.Bandit {
-			s, fg, b = "B", red, 0x612623
-		}
+		info := e.Info()
+		s, fg, b := info.Glyph, ink(info.Color), ink(info.Background)
 		if aim && e == g.Target {
 			fg, b = bg, gold
 		}
@@ -314,22 +318,20 @@ func (r *Renderer) world(g *game.Game, effect game.Effect) {
 	}
 	if g.Cursor != nil {
 		p := *g.Cursor
-		s := string(g.Map.At(p))
+		s := terrainGlyph(g.Map.At(p))
 		switch e := g.VisibleEnemy(p); {
 		case p == g.Player:
 			s = "@"
 		case !g.Visible(p):
 			s = "?"
 			if seen := r.remembered.At(p); seen != 0 {
-				s = string(seen)
+				s = terrainGlyph(seen)
 			}
 		case p == g.Exit:
 			s = ">"
-		case e != nil && e.Bandit:
-			s = "B"
 		case e != nil:
-			s = "r"
-		case g.ChemLights[p] > 0:
+			s = e.Info().Glyph
+		case g.ChemLights[p].Expires > 0:
 			s = "l"
 		case g.Corpses[p.Y][p.X] != "":
 			s = "%"
@@ -367,9 +369,9 @@ func (r *Renderer) stats(g *game.Game) {
 	r.fill(side, 0, Width-side, Height, panel)
 	breath := ""
 	if g.HoldingBreath {
-		breath = fmt.Sprintf("BREATH +%d%%", game.BreathBonus)
+		breath = fmt.Sprintf("BREATH +%d%%", g.Weapon.Info().BreathAccuracyBonus)
 	}
-	r.heading(0, fmt.Sprintf("@ LONER $%d", g.Pack[game.BanditBadge]), breath, gold)
+	r.heading(0, fmt.Sprintf("@ %s $%d", strings.ToUpper(g.FactionName()), g.Pack[game.BanditBadge]), breath, gold)
 	c := green
 	if g.HP <= 50 {
 		c = gold
@@ -394,8 +396,11 @@ func (r *Renderer) stats(g *game.Game) {
 	r.text(left, 144, 16, dim, "WEAPON")
 	r.right(right, 144, 18, white, g.Weapon.Info().Name)
 	ammoLabel := "AMMO"
+	if ammo := g.Weapon.Ammo().Info(); ammo.Caliber != "" {
+		ammoLabel = ammo.Caliber
+	}
 	if len(g.Weapon.Info().Modes) > 1 {
-		ammoLabel = strings.ToUpper(g.Mode().String())
+		ammoLabel += " " + strings.ToUpper(strings.Fields(g.Mode().String())[0])
 	}
 	r.text(left, 177, 16, dim, ammoLabel)
 	c = white
@@ -405,7 +410,7 @@ func (r *Renderer) stats(g *game.Game) {
 	} else if loaded <= 2 {
 		c = red
 	}
-	r.right(right, 177, 20, c, fmt.Sprintf("%02d / %02d", loaded, g.Pack[game.Rounds]))
+	r.right(right, 177, 20, c, fmt.Sprintf("%02d / %02d", loaded, g.Pack[g.Weapon.Ammo()]))
 
 	stance, center := "Standing", "S"
 	if g.Crouched {
@@ -437,15 +442,15 @@ func (r *Renderer) stats(g *game.Game) {
 	r.heading(532, "MAP KEY", "", gold)
 	for i, row := range [][3]string{
 		{"B Bandit", "r Rat", "% Corpse"},
-		{"~ Water", "= Bridge", ": Road"},
-		{"T Tree", "O Rock", "# Wall"},
-		{"| Wood", "D Door", "X Crate"},
-		{"; Dry", "\" Reeds", "^ Fire"},
-		{"+ Medical", "& Stew", "m Meat"},
-		{"$ Badge", ". Ammo", "_ Ash"},
-		{"→ Weapon", "[ Armor", ""},
-		{"s Smoke", "* Blast", "> Exit"},
-		{"h Lamp", "n NVGs", "l Chem"},
+		{terrainGlyph(game.Water) + " Water", terrainGlyph(game.Bridge) + " Bridge", terrainGlyph(game.Road) + " Road"},
+		{terrainGlyph(game.Tree) + " Tree", terrainGlyph(game.Rock) + " Rock", terrainGlyph(game.Wall) + " Wall"},
+		{terrainGlyph(game.WoodWall) + " Wood", terrainGlyph(game.Door) + " Door", terrainGlyph(game.Crate) + " Crate"},
+		{terrainGlyph(game.DryGrass) + " Dry", terrainGlyph(game.Reeds) + " Reeds", "^ Fire"},
+		{game.Medkit.Info().Glyph + " Medical", game.Rations.Info().Glyph + " Stew", game.Meat.Info().Glyph + " Meat"},
+		{game.BanditBadge.Info().Glyph + " Badge", game.Rounds.Info().Glyph + " Ammo", terrainGlyph(game.Ash) + " Ash"},
+		{game.PM.Info().Glyph + " Weapon", game.Vest.Info().Glyph + " Armor", ""},
+		{game.RDG1.Info().Glyph + " Smoke", game.RDG5.Info().Glyph + " Blast", "> Exit"},
+		{game.Headlamp.Info().Glyph + " Lamp", game.NVGs.Info().Glyph + " NVGs", game.ChemLight.Info().Glyph + " Chem"},
 	} {
 		for j, label := range row {
 			r.text(left+j*85, 578+i*14, 14, white, label)
@@ -455,13 +460,23 @@ func (r *Renderer) stats(g *game.Game) {
 	if g.Head != game.None {
 		device = g.Head.Info().Name
 	}
-	r.heading(logY, "> EAST", fmt.Sprintf("%s %d", device, g.SightRange()), green)
+	heading := "> EAST"
+	if g.IsSandbox() {
+		heading = "SANDBOX"
+	}
+	r.heading(logY, heading, fmt.Sprintf("%s %d", device, g.SightRange()), green)
 	if corpse := g.CorpseHere(); corpse != "" {
 		r.text(left, logY+58, 16, gold, "[G] Search "+corpse)
 	} else if pile := g.Ground[g.Player]; pile != (game.Pack{}) {
 		r.text(left, logY+58, 16, gold, "[G] "+pile.List()[0].Info().Name)
 	} else {
-		if g.Visible(g.Exit) {
+		if g.IsSandbox() {
+			fov := "on"
+			if g.SandboxMapRevealed() {
+				fov = "off"
+			}
+			r.text(left, logY+58, 16, dim, "[F3] FOV "+fov+"   [F2] Menu")
+		} else if g.Visible(g.Exit) {
 			r.text(left, logY+58, 16, green, "Exit  "+distance(g.Player, g.Exit))
 		} else {
 			r.text(left, logY+58, 16, dim, "Find the eastern exit")
@@ -477,11 +492,6 @@ func distance(a, b image.Point) string {
 	return fmt.Sprintf("%d tiles", d)
 }
 
-var terrain = map[game.Tile]string{
-	game.Grass: "Grass", game.Sedge: "Sedge", game.Road: "Road", game.Reeds: "Reeds",
-	game.Water: "Deep water", game.Bridge: "Plank bridge", game.Tree: "Tree", game.Rock: "Boulder", game.Wall: "Wall", game.DryGrass: "Dry grass", game.WoodWall: "Wooden wall", game.Door: "Wooden door", game.Crate: "Wooden crate", game.Ash: "Charred ground",
-}
-
 func (r *Renderer) focus(g *game.Game) {
 	if g.Cursor != nil {
 		p := *g.Cursor
@@ -495,16 +505,16 @@ func (r *Renderer) focus(g *game.Game) {
 			switch err, e := g.ThrowProblem(p), g.VisibleEnemy(p); {
 			case err != "":
 				msg, c = err, red
-			case i == game.RDG5 && g.Visible(landing) && slices.Contains(g.Area(landing, game.BlastRadius), g.Player):
+			case i.Info().Landing == "blast" && g.Visible(landing) && slices.Contains(g.Area(landing, i.Info().EffectRadius), g.Player):
 				msg, c = "Inside blast radius!", red
 			case landing != p:
 				msg, c = "Throw will fall short", gold
 			case !g.Visible(p):
 				msg, c = "Blind throw", gold
-			case i == game.ChemLight:
-				msg, c = fmt.Sprintf("Lights %d tiles, %d turns", game.ChemRadius, game.ChemDuration), green
-			case i == game.RDG1:
-				msg, c = "Drifts up to 3 tiles", cyan
+			case i.Info().Landing == "light":
+				msg, c = fmt.Sprintf("Lights %d tiles, %d turns", i.Info().EffectRadius, i.Info().EffectDuration), green
+			case i.Info().Landing == "smoke":
+				msg, c = fmt.Sprintf("Drifts up to %d tiles", i.Info().EffectRadius), cyan
 			case e != nil:
 				msg, c = e.Name()+" / "+e.Condition(), cyan
 			}
@@ -528,7 +538,7 @@ func (r *Renderer) focus(g *game.Game) {
 		r.text(left, 457, 20, white, e.Name())
 		r.right(right, 457, 18, green, fmt.Sprintf("%d%% HIT", g.Chance(e)))
 		r.text(left, 482, 18, gold, e.Condition())
-		r.text(left, 511, 16, dim, terrain[g.Map.At(e.Pos)])
+		r.text(left, 511, 16, dim, g.Map.At(e.Pos).Info().Name)
 	} else {
 		r.heading(392, "TARGET", "", gold)
 		r.text(left, 458, 18, dim, "No target")
@@ -538,7 +548,7 @@ func (r *Renderer) focus(g *game.Game) {
 			r.text(left, 482, 16, white, "Weapon range")
 			r.right(right, 482, 16, dim, fmt.Sprintf("%d tiles", g.Weapon.Info().Range))
 		} else {
-			r.text(left, 482, 16, white, "Knife only")
+			r.text(left, 482, 16, white, g.MeleeWeapon().Info().Name+" only")
 		}
 	}
 }
@@ -571,14 +581,14 @@ func (r *Renderer) help() {
 	r.text(x+28, 86, 22, gold, "CONTROLS")
 	r.right(x+696, 86, 16, dim, "[?] or [Esc] Close")
 	for i, row := range [][2]string{
-		{"Keypad 1–9", "Move or knife. Hold to keep walking."},
+		{"Keypad 1–9", "Move or strike. Hold to keep walking."},
 		{"5 / . / Space", "Wait one turn"},
 		{"Tab", "Select the next enemy in firing range"},
 		{"F / R", "Fire / reload"},
 		{"M", "Switch fire mode. Bursts add recoil."},
 		{"Hold Alt", "Label visible loot and dim the map"},
 		{"Hold Ctrl", "Highlight cover and gray out other tiles"},
-		{"B", fmt.Sprintf("Hold breath for +%d%% on the next shot", game.BreathBonus)},
+		{"B", "Steady the next shot"},
 		{"C", "Toggle crouch for better aim and cover"},
 		{"Esc", "Clear aim or leave examine mode"},
 		{"X / X again", "Examine / show or hide details"},
@@ -592,7 +602,7 @@ func (r *Renderer) help() {
 		{"Enter in picker", "Confirm the selected item"},
 		{"Keypad / Tab", "Aim even in darkness / cycle enemies"},
 		{"F / Enter", "Throw (1 turn). Esc cancels for free."},
-		{"Enter", "New run after escape or death"},
+		{"Enter", "Start menu after escape or death"},
 	} {
 		y := 115 + i*21
 		r.text(x+28, y, 16, gold, row[0])
@@ -611,7 +621,7 @@ func (r *Renderer) end(g *game.Game) {
 	}
 	r.center(504, 321, 26, c, title)
 	r.center(504, 363, 16, white, fmt.Sprintf("%d turns  /  %d badges", g.Turn-1, g.Pack[game.BanditBadge]))
-	r.center(504, 402, 18, gold, "[ENTER] New run")
+	r.center(504, 402, 18, gold, "[ENTER] Start menu")
 }
 
 func (r *Renderer) throwPreview(g *game.Game) {
@@ -626,14 +636,14 @@ func (r *Renderer) throwPreview(g *game.Game) {
 		}
 	}
 	p = path[len(path)-1]
-	if g.Throwing != game.RDG5 || !g.Visible(p) {
+	if g.Throwing.Info().Landing != "blast" || !g.Visible(p) {
 		return
 	}
-	for _, q := range g.Area(p, game.BlastRadius) {
+	for _, q := range g.Area(p, g.Throwing.Info().EffectRadius) {
 		if !g.Visible(q) {
 			continue
 		}
-		s := string(g.Map.At(q))
+		s := terrainGlyph(g.Map.At(q))
 		if g.Corpses[q.Y][q.X] != "" {
 			s = "%"
 		} else if pile := g.Ground[q]; pile != (game.Pack{}) && g.Visible(q) {

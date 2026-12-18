@@ -11,11 +11,11 @@ const (
 	FlashGlow
 )
 
-const (
-	ChemRadius   = 3
-	ChemDuration = 12
-	FireRadius   = 4
-)
+const FireRadius = 4
+
+type LightSource struct {
+	Expires, Radius int
+}
 
 func (g *Game) SightRange() int { return max(Sight, g.Head.Info().Vision) }
 
@@ -36,6 +36,10 @@ func (g *Game) clearView(from, to Point) bool {
 }
 
 func (g *Game) Visible(p Point) bool {
+	return (g.SandboxMapRevealed() && g.Map.At(p) != 0) || g.InFieldOfView(p)
+}
+
+func (g *Game) InFieldOfView(p Point) bool {
 	if g.Map.At(p) == 0 {
 		return false
 	}
@@ -64,12 +68,12 @@ func (g *Game) illuminate(source Point, r int, light Light) {
 func (g *Game) relight() {
 	g.Light = [Height][Width]Light{}
 	g.LightStrength = [Height][Width]uint8{}
-	for p, expires := range g.ChemLights {
-		if expires <= g.Turn {
+	for p, source := range g.ChemLights {
+		if source.Expires <= g.Turn {
 			delete(g.ChemLights, p)
 			continue
 		}
-		g.illuminate(p, ChemRadius, Glow)
+		g.illuminate(p, source.Radius, Glow)
 	}
 	for y, row := range g.Flames {
 		for x, life := range row {
@@ -84,15 +88,11 @@ func (g *Game) relight() {
 // until the flash has been displayed, just like a shot awaiting impact.
 func (g *Game) flash(toss Effect) Effect {
 	toss.Kind = Flash
-	r := BlastRadius
-	if toss.Item == RDG1 {
-		r = SmokeRadius
-	}
-	g.illuminate(toss.To, r, FlashGlow)
+	g.illuminate(toss.To, toss.Item.Info().EffectRadius, FlashGlow)
 
 	return toss
 }
 
 func (g *Game) SmokeVisible(p Point) bool {
-	return (Distance(g.Player, p) <= g.SightRange() || g.Light[p.Y][p.X] != Dark) && g.Map.clear(g.Player, p)
+	return g.SandboxMapRevealed() || (Distance(g.Player, p) <= g.SightRange() || g.Light[p.Y][p.X] != Dark) && g.Map.clear(g.Player, p)
 }

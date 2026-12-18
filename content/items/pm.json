@@ -1,0 +1,24 @@
+{
+  "name": "PM Pistol",
+  "glyph": "→",
+  "category": "WEAPON",
+  "description": "A compact 9x18mm sidearm. Hits harder\nthan the carbine at short range.",
+  "art": "art/pm.txt",
+  "color": "#b0c4c1",
+  "magazine": 8,
+  "range": 11,
+  "min_damage": 21,
+  "max_damage": 30,
+  "throw_range": 6,
+  "impact_damage": 5,
+  "modes": [
+    "single"
+  ],
+  "accuracy": 104,
+  "accuracy_falloff": 5,
+  "crouch_accuracy_bonus": 12,
+  "breath_accuracy_bonus": 20,
+  "recoil": 10,
+  "cooldown": 1,
+  "ammo": "rounds"
+}

@@ -37,22 +37,32 @@ const (
 	Ash      Tile = '_'
 )
 
-func (t Tile) destructible() bool { return t == WoodWall || t == Door || t == Crate }
-func (t Tile) flammable() bool    { return t.destructible() || t == Tree || t == Bridge || t == DryGrass }
-func (t Tile) opaque() bool       { return t == Wall || t == Tree || t == Door || t == WoodWall }
-func (t Tile) walkable() bool {
-	return t == Door || (!t.opaque() && t != Water && t != Rock && t != Crate && t != 0)
+type terrainFlags uint8
+
+const (
+	flammable terrainFlags = 1 << iota
+	destructible
+	opaque
+	impassable
+	water
+	smallGlyph
+	stopsRounds
+)
+
+var terrainTags = map[string]terrainFlags{
+	"flammable": flammable, "destructible": destructible, "opaque": opaque,
+	"impassable": impassable, "water": water, "small_glyph": smallGlyph, "stops_rounds": stopsRounds,
 }
 
-func (t Tile) Cover() int {
-	switch t {
-	case Rock, Wall:
-		return 2
-	case Tree, WoodWall, Door, Crate:
-		return 1
-	}
-	return 0
-}
+func (t Tile) Info() TerrainInfo  { return catalog.tiles[t] }
+func (t Tile) stopsRound() bool   { return catalog.tiles[t].flags&(stopsRounds|opaque) != 0 }
+func (t Tile) flammable() bool    { return catalog.tiles[t].flags&flammable != 0 }
+func (t Tile) destructible() bool { return catalog.tiles[t].flags&destructible != 0 }
+func (t Tile) opaque() bool       { return catalog.tiles[t].flags&opaque != 0 }
+func (t Tile) IsWater() bool      { return catalog.tiles[t].flags&water != 0 }
+func (t Tile) SmallGlyph() bool   { return catalog.tiles[t].flags&smallGlyph != 0 }
+func (t Tile) walkable() bool     { return t != 0 && catalog.tiles[t].flags&impassable == 0 }
+func (t Tile) Cover() int         { return catalog.tiles[t].Cover }
 
 type Marsh [Height][Width]Tile
 

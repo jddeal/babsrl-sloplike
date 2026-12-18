@@ -1,0 +1,14 @@
+{
+  "name": "Wooden door",
+  "glyph": "D",
+  "color": "#c69d69",
+  "background": "#403221",
+  "description": "Walk into it to open",
+  "cover": 1,
+  "opens_into": "road",
+  "traits": [
+    "flammable",
+    "destructible",
+    "opaque"
+  ]
+}

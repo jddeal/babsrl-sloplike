@@ -1,6 +1,8 @@
-.PHONY: all linux linux-deps windows web serve test run
+.PHONY: all linux linux-deps windows web serve test run validate-content
 
 all: linux windows web
+
+linux windows web: validate-content
 
 linux-deps:
 	sh scripts/linux-deps.sh
@@ -28,7 +30,10 @@ serve: web
 	python3 -m http.server 8080 --bind 127.0.0.1 --directory dist/web
 
 test:
-	go test ./internal/...
+	go test ./internal/... ./content
 
 run:
-	go run -buildvcs=false .
+	go run -buildvcs=false . -content content
+
+validate-content:
+	go run -buildvcs=false ./cmd/validate-content

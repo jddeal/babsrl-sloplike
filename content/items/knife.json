@@ -1,0 +1,13 @@
+{
+  "name": "Knife",
+  "glyph": "→",
+  "category": "WEAPON",
+  "description": "A utility knife for close-range strikes.",
+  "color": "#b0c4c1",
+  "melee": true,
+  "accuracy": 100,
+  "min_damage": 12,
+  "max_damage": 21,
+  "throw_range": 4,
+  "impact_damage": 5
+}

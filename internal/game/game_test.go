@@ -12,7 +12,7 @@ func arena() *Game {
 			g.Map[y][x] = Grass
 		}
 	}
-	g.Enemies = []*Enemy{{Pos: pt(15, 10), HP: 44, Bandit: true}, {Pos: pt(10, 14), HP: 16}}
+	g.Enemies = []*Enemy{{Pos: pt(15, 10), HP: 44, Kind: "bandit", Weapon: PM}, {Pos: pt(10, 14), HP: 16}}
 	return g
 }
 
@@ -151,7 +151,7 @@ func TestEnemyCondition(t *testing.T) {
 	}{
 		{44, "Unhurt"}, {40, "Grazed"}, {30, "Wounded"}, {14, "Badly wounded"}, {1, "Critical"},
 	} {
-		e := Enemy{HP: tc.hp, Bandit: true}
+		e := Enemy{HP: tc.hp, Kind: "bandit"}
 		if got := e.Condition(); got != tc.want {
 			t.Errorf("hp %d: got %s, want %s", tc.hp, got, tc.want)
 		}
@@ -161,7 +161,8 @@ func TestEnemyCondition(t *testing.T) {
 func TestSequentialAttacks(t *testing.T) {
 	g := arena()
 	a, b := g.Enemies[0], g.Enemies[1]
-	b.Bandit = true
+	b.Kind = "bandit"
+	b.Weapon = PM
 	b.HP = b.MaxHP()
 	g.Target = a
 	turn := g.Begin(Fire, Point{})

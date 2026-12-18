@@ -1,0 +1,12 @@
+{
+  "name": "Mutant meat",
+  "glyph": "m",
+  "category": "FOOD",
+  "description": "A scrap of mutant meat. A small meal\nwhen your tins run out.",
+  "art": "art/meat.txt",
+  "color": "#f19980",
+  "heal": 6,
+  "throw_range": 5,
+  "impact_damage": 2,
+  "use": "eat"
+}

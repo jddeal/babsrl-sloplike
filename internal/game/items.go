@@ -24,53 +24,74 @@ const (
 	Headlamp
 	NVGs
 	ChemLight
-	itemCount
+	Knife
+	firstCustomItem
 
 	AmmoStack = 8
+	itemCount = 128
 )
 
 // Ammunition is counted as loose rounds. The loaded magazine is separate.
 type Pack [itemCount]int
 
 type ItemInfo struct {
-	Name, Glyph              string
-	Modes                    []FireMode
-	Vision                   int
-	Heal, Protection         int
-	Magazine, Range          int
-	MinDamage, MaxDamage     int
-	ThrowRange, ImpactDamage int
+	AmmoID    string `json:"ammo"`
+	AmmoStack int    `json:"ammo_stack"`
+	Caliber   string `json:"caliber"`
+	ammo      Item
+
+	Melee               bool `json:"melee"`
+	Accuracy            int  `json:"accuracy"`
+	AccuracyFalloff     int  `json:"accuracy_falloff"`
+	CrouchAccuracyBonus int  `json:"crouch_accuracy_bonus"`
+	BreathAccuracyBonus int  `json:"breath_accuracy_bonus"`
+	Recoil              int  `json:"recoil"`
+	Cooldown            int  `json:"cooldown"`
+
+	EffectRadius   int `json:"effect_radius"`
+	EffectDuration int `json:"effect_duration"`
+	EffectDamage   int `json:"effect_damage"`
+	EffectFalloff  int `json:"effect_falloff"`
+	Appearance
+	Category       string     `json:"category"`
+	Modes          []FireMode `json:"-"`
+	FireModes      []string   `json:"modes"`
+	Vision         int        `json:"vision"`
+	Heal           int        `json:"heal"`
+	Protection     int        `json:"protection"`
+	Magazine       int        `json:"magazine"`
+	Range          int        `json:"range"`
+	MinDamage      int        `json:"min_damage"`
+	MaxDamage      int        `json:"max_damage"`
+	ThrowRange     int        `json:"throw_range"`
+	ImpactDamage   int        `json:"impact_damage"`
+	Use            string     `json:"use"`
+	Landing        string     `json:"landing"`
+	PenetratesWood bool       `json:"penetrates_wood"`
 }
 
-var items = [itemCount]ItemInfo{
-	Headlamp:    {Name: "Headlamp", Glyph: "h", Vision: 7, ThrowRange: 6, ImpactDamage: 2},
-	NVGs:        {Name: "NVGs", Glyph: "n", Vision: 10, ThrowRange: 5, ImpactDamage: 3},
-	ChemLight:   {Name: "Chem light", Glyph: "l", ThrowRange: 9},
-	Meat:        {Name: "Mutant meat", Glyph: "m", Heal: 6, ThrowRange: 5, ImpactDamage: 2},
-	BanditBadge: {Name: "Bandit badge", Glyph: "$", ThrowRange: 6, ImpactDamage: 1},
-	None:        {Name: "None"},
-	PM:          {Name: "PM Pistol", Modes: []FireMode{Single}, Glyph: "→", Magazine: 8, Range: 11, MinDamage: 21, MaxDamage: 30, ThrowRange: 6, ImpactDamage: 5},
-	Carbine:     {Name: "MK-9 Carbine", Modes: []FireMode{Single, Burst}, Glyph: "→", Magazine: 16, Range: 14, MinDamage: 17, MaxDamage: 24, ThrowRange: 4, ImpactDamage: 7},
-	Jacket:      {Name: "Field jacket", Glyph: "[", Protection: 3, ThrowRange: 5, ImpactDamage: 2},
-	Vest:        {Name: "Patrol vest", Glyph: "[", Protection: 5, ThrowRange: 3, ImpactDamage: 6},
-	Medkit:      {Name: "Medkit", Glyph: "+", Heal: 35, ThrowRange: 6, ImpactDamage: 4},
-	Bandage:     {Name: "Bandage", Glyph: "+", Heal: 12, ThrowRange: 5, ImpactDamage: 1},
-	Rations:     {Name: "Tinned stew", Glyph: "&", Heal: 8, ThrowRange: 7, ImpactDamage: 5},
-	Rounds:      {Name: "9x18mm rounds", Glyph: ".", ThrowRange: 6, ImpactDamage: 1},
-	RDG1:        {Name: "RDG-1 Smoke", Glyph: "s", ThrowRange: 9},
-	RDG5:        {Name: "RDG-5 Blast", Glyph: "*", ThrowRange: 9},
-}
+func (i Item) Info() ItemInfo { return catalog.items[i] }
+func (i Item) Ammo() Item     { return i.Info().ammo }
 
-func (i Item) Info() ItemInfo { return items[i] }
 func (i Item) IsGear() bool {
-	return i.Info().Magazine > 0 || i.Info().Protection > 0 || i.Info().Vision > 0
+	info := i.Info()
+	return info.IsWeapon() || info.Protection > 0 || info.Vision > 0
+}
+
+func (i ItemInfo) IsWeapon() bool { return i.Magazine > 0 || i.Melee }
+
+func (g *Game) MeleeWeapon() Item {
+	if g.Melee != None {
+		return g.Melee
+	}
+	return Knife
 }
 
 func (g *Game) Equipped(i Item) bool {
-	return i != None && (g.Weapon == i || g.Armor == i || g.Head == i)
+	return i != None && (g.Weapon == i || g.Armor == i || g.Head == i || g.Melee == i)
 }
 
-func (i Item) Food() bool { return i == Meat || i == Rations }
+func (i Item) Food() bool { return i.Info().Use == "eat" }
 
 // Each weapon type has one active magazine. Spare copies are unloaded.
 func (g *Game) ToggleEquip(i Item) {
@@ -80,6 +101,8 @@ func (g *Game) ToggleEquip(i Item) {
 	slot := &g.Armor
 	if i.Info().Magazine > 0 {
 		slot = &g.Weapon
+	} else if i.Info().Melee {
+		slot = &g.Melee
 	} else if i.Info().Vision > 0 {
 		slot = &g.Head
 	}
@@ -91,7 +114,7 @@ func (g *Game) ToggleEquip(i Item) {
 		g.log("Equipped %s.", i.Info().Name)
 	}
 
-	if g.Target != nil && (Distance(g.Player, g.Target.Pos) > g.Weapon.Info().Range || !g.Visible(g.Target.Pos)) {
+	if g.Target != nil && (Distance(g.Player, g.Target.Pos) > g.Weapon.Info().Range || !g.InFieldOfView(g.Target.Pos)) {
 		g.Target = nil
 	}
 }
@@ -148,7 +171,11 @@ func (g *Game) scatter(near, far []Point) {
 		var stack Pack
 		stack[kind] = 1
 		if kind == Rounds {
-			stack[kind] = AmmoStack
+			if ammo := g.Weapon.Ammo(); ammo != None && index != 2 {
+				kind = ammo
+				stack = Pack{}
+			}
+			stack[kind] = kind.Info().AmmoStack
 		}
 		g.Ground[p] = stack
 	}
@@ -173,8 +200,8 @@ func (g *Game) Drop(i Item) {
 	}
 
 	n := 1
-	if i == Rounds {
-		n = min(AmmoStack, g.Pack[i])
+	if stack := i.Info().AmmoStack; stack > 0 {
+		n = min(stack, g.Pack[i])
 	}
 	loaded := g.removeItem(i, n)
 	g.place(g.Player, i, n)
@@ -208,18 +235,22 @@ func (g *Game) Consume(i Item) int {
 }
 
 func (g *Game) dropLoot(e *Enemy) {
-	if !e.Bandit {
-		if g.rng.Intn(3) != 0 {
-			g.place(e.Pos, Meat, 1)
+	for _, drop := range e.Info().Loot {
+		item := drop.resolved
+		switch drop.Item {
+		case "equipped_weapon":
+			item = e.Weapon
+		case "equipped_ammo":
+			item = e.Weapon.Ammo()
 		}
-		return
-	}
-	g.place(e.Pos, BanditBadge, 1)
-	if g.rng.Intn(4) != 0 {
-		g.place(e.Pos, Rounds, 3+g.rng.Intn(6))
-	}
-	if e.Weapon != None && g.rng.Intn(2) == 0 {
-		g.place(e.Pos, e.Weapon, 1)
+		if item == None || (drop.Roll > 0 && g.rng.Intn(drop.Roll) < drop.Roll-drop.Chance) {
+			continue
+		}
+		count := drop.Min
+		if drop.Max > drop.Min {
+			count += g.rng.Intn(drop.Max - drop.Min + 1)
+		}
+		g.place(e.Pos, item, count)
 	}
 }
 
@@ -246,7 +277,7 @@ func (g *Game) storeMagazine(p Point, i Item, n int) {
 	}
 	mags := g.magazines[p]
 	if mags[i] > 0 {
-		g.place(p, Rounds, n)
+		g.place(p, i.Ammo(), n)
 		return
 	}
 	mags[i] = n
@@ -279,7 +310,7 @@ func (g *Game) take(i Item) int {
 		if g.Pack[i] == 0 {
 			g.Loaded[i] = rounds
 		} else {
-			g.Pack[Rounds] += rounds
+			g.Pack[i.Ammo()] += rounds
 		}
 		mags := g.magazines[p]
 		mags[i] = 0
@@ -297,4 +328,8 @@ func (g *Game) take(i Item) int {
 		g.Ground[p] = pile
 	}
 	return n
+}
+
+func (i ItemInfo) BlastDamage(distance int) int {
+	return max(0, i.EffectDamage-i.EffectFalloff*distance)
 }
