@@ -42,19 +42,19 @@ func TestCover(t *testing.T) {
 	g := arena()
 	b := g.Enemies[0]
 	g.Map[10][11] = Reeds
-	if g.protection(b.Pos, g.Player, true) != 0 {
+	if g.ShotCoverPenalty(b.Pos, g.Player, true) != 0 {
 		t.Fatal("reeds should not stop bullets")
 	}
 	g.Map[10][11] = Crate
 	g.Map[9][10] = Rock
-	if got := g.protection(b.Pos, g.Player, false); got != 15 {
+	if got := g.ShotCoverPenalty(b.Pos, g.Player, false); got != 15 {
 		t.Fatalf("wrong facing: %d", got)
 	}
-	if got := g.protection(b.Pos, g.Player, true); got != 25 {
+	if got := g.ShotCoverPenalty(b.Pos, g.Player, true); got != 25 {
 		t.Fatalf("crouch failed: %d", got)
 	}
 	g.Map[10][11] = Rock
-	if g.protection(b.Pos, g.Player, true) != 25 || !g.Visible(b.Pos) {
+	if g.ShotCoverPenalty(b.Pos, g.Player, true) != 25 || !g.Visible(b.Pos) {
 		t.Fatal("a rock protects without blocking sight")
 	}
 	base := g.Chance(b)
@@ -70,8 +70,8 @@ func TestCover(t *testing.T) {
 		t.Fatal("blocked move consumed an action")
 	}
 	g.Act(Move, pt(-1, 0))
-	if g.Crouched {
-		t.Fatal("movement must leave crouch")
+	if !g.Crouched {
+		t.Fatal("sneaking should keep the crouched stance")
 	}
 }
 
@@ -100,6 +100,16 @@ func TestDiagonalCorners(t *testing.T) {
 	if g.Map.step(g.Player, q) || g.Visible(q) {
 		t.Fatal("cannot cut through solid corners")
 	}
+	for _, tile := range []Tile{Rock, Tree} {
+		g.Map[10][11], g.Map[11][10] = tile, Wall
+		if !g.Map.step(g.Player, q) || g.Map.routes(g.Player)[q.Y][q.X] != 2 {
+			t.Fatalf("a diagonal step past %c should be available to movement and routing", tile)
+		}
+	}
+	g.Map[q.Y][q.X] = Rock
+	if g.Map.step(g.Player, q) {
+		t.Fatal("cannot step onto an obstacle")
+	}
 }
 
 func TestSwamps(t *testing.T) {
@@ -110,11 +120,8 @@ func TestSwamps(t *testing.T) {
 			t.Fatalf("seed %d: unreachable exit %v", seed, g.Exit)
 		}
 		seen := map[Point]bool{g.Player: true, g.Exit: true}
-		if len(g.Targets()) < 2 {
-			t.Fatalf("seed %d has no opening crossfire", seed)
-		}
 		for _, e := range g.Enemies {
-			if seen[e.Pos] || d[e.Pos.Y][e.Pos.X] == 0 {
+			if seen[e.Pos] || d[e.Pos.Y][e.Pos.X] == 0 || Distance(g.Player, e.Pos) <= 12 {
 				t.Fatalf("seed %d: invalid spawn %v", seed, e.Pos)
 			}
 			seen[e.Pos] = true

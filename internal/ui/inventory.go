@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"image"
+	"math"
 	"strings"
 
 	"stalkerl/internal/game"
@@ -12,15 +13,17 @@ func itemColor(i game.Item) ink { return ink(i.Info().Color) }
 
 // The frame sits exactly two map cells inside each edge.
 const (
-	bagX      = 2 * cw
-	bagY      = 2 * ch
-	bagRight  = side - bagX
-	bagBottom = logY - bagY
-	mid       = side / 2
-	bagLeft   = bagX + 24
-	bagValue  = mid - 24
-	rowStart  = bagY + 101
-	rowHeight = 24
+	bagX        = 2 * cw
+	bagY        = 2 * ch
+	bagRight    = side - bagX
+	bagBottom   = logY - bagY
+	mid         = side / 2
+	bagLeft     = bagX + 24
+	bagValue    = mid - 24
+	rowStart    = bagY + 101
+	rowHeight   = 22
+	qtyRight    = bagRight - 24
+	statusRight = qtyRight - 52
 )
 
 type InventoryMode int
@@ -32,6 +35,7 @@ const (
 	ThrowPicker
 	EquipPicker
 	UsePicker
+	DropPicker
 )
 
 func priorityThrow(item game.Item) bool {
@@ -56,7 +60,7 @@ func (mode InventoryMode) List(g *game.Game) []game.Item {
 			}
 		}
 		return append(first, other...)
-	case Carry:
+	case Carry, DropPicker:
 		return g.Pack.List()
 	case EquipPicker, UsePicker:
 		var list []game.Item
@@ -70,7 +74,54 @@ func (mode InventoryMode) List(g *game.Game) []game.Item {
 	return nil
 }
 
-func (r *Renderer) DrawInventory(g *game.Game, selected int, mode InventoryMode) {
+type inventoryRow struct {
+	item     game.Item
+	quantity int
+	copy     int
+}
+
+type inventoryRows struct {
+	pack  game.Pack
+	items []game.Item
+	total int
+}
+
+func (mode InventoryMode) rows(g *game.Game) inventoryRows {
+	pack := g.Pack
+	if mode == Loot {
+		pack = g.Ground[g.Player]
+	}
+	rows := inventoryRows{pack: pack, items: mode.List(g)}
+	for _, item := range rows.items {
+		rows.total += min(rows.slots(item), math.MaxInt-rows.total)
+	}
+	return rows
+}
+
+func (rows inventoryRows) slots(item game.Item) int {
+	if item.Stackable() {
+		return 1
+	}
+	return rows.pack[item]
+}
+
+func (rows inventoryRows) at(index int) inventoryRow {
+	for _, item := range rows.items {
+		slots := rows.slots(item)
+		if index < slots {
+			quantity := 1
+			if item.Stackable() {
+				quantity = rows.pack[item]
+			}
+			return inventoryRow{item, quantity, index}
+		}
+		index -= slots
+	}
+	panic("inventory row out of range")
+}
+
+func (r *Renderer) DrawInventory(g *game.Game, inventory Inventory) {
+	mode, selected := inventory.Mode, inventory.selected
 	looting := mode == Loot
 	window := image.Rect(bagX, bagY, bagRight, bagBottom)
 	r.hideShimmer(window)
@@ -82,98 +133,138 @@ func (r *Renderer) DrawInventory(g *game.Game, selected int, mode InventoryMode)
 	r.fill(mid, bagY+4, bagRight-mid-4, 46, 0x233532)
 
 	r.text(bagLeft, 67, 20, white, "ITEM DETAILS")
-	pack, header, sub := g.Pack, "INVENTORY", "CARRIED"
+	header, sub := "INVENTORY", "CARRIED"
 	switch mode {
 	case ThrowPicker:
 		header, sub = "THROW WHAT?", "THROWABLES"
 	case EquipPicker:
 		header, sub = "EQUIP WHAT?", "GEAR"
 	case UsePicker:
-		header, sub = "USE WHAT?", "FOOD AND MEDICINE"
+		header, sub = "APPLY WHAT?", "FOOD AND MEDICINE"
+	case DropPicker:
+		header, sub = "DROP WHAT?", "CARRIED"
 	}
 	if looting {
-		pack, header, sub = g.Ground[g.Player], strings.ToUpper(g.CorpseHere())+" CORPSE", "LOOT"
+		header, sub = strings.ToUpper(g.LootHere()), "LOOT"
 	}
 	r.text(mid+20, 67, 20, gold, header)
-	r.right(bagRight-20, 67, 16, dim, "[I / Esc] Close")
-	list := mode.List(g)
-	const pageSize = 12
-	first := max(0, selected-pageSize+1)
-	last := min(first+pageSize, len(list))
-	if len(list) > pageSize {
-		sub += fmt.Sprintf("  %d-%d / %d", first+1, last, len(list))
+	list := mode.rows(g)
+	hasSelection := selected >= 0 && selected < list.total
+	if hasSelection && !mode.quickPick() {
+		r.right(bagRight-20, 67, 16, dim, "[Esc] Choose another")
+	} else {
+		r.right(bagRight-20, 67, 16, dim, "[Esc] Close")
+	}
+	first := min(inventory.page*inventoryPageSize, list.total)
+	last := first + min(inventoryPageSize, list.total-first)
+	if list.total > inventoryPageSize {
+		sub += fmt.Sprintf("  %d-%d / %d", first+1, last, list.total)
 	}
 	r.text(mid+20, 108, 14, dim, sub)
-	r.right(bagRight-20, 108, 14, dim, "STATUS / QTY")
+	r.right(statusRight, 108, 14, dim, "STATUS")
+	r.right(qtyRight, 108, 14, dim, "QTY")
 
-	for row, item := range list[first:last] {
+	for row := range last - first {
+		entry := list.at(first + row)
+		item := entry.item
 		y := rowStart + row*rowHeight
 		fg, c, b := white, itemColor(item), ink(0x192423)
-		qty, mark := fmt.Sprint(pack[item]), white
+		status, mark := "", dim
 		if mode == ThrowPicker && priorityThrow(item) {
 			fg, b, mark = cyan, 0x1a3735, cyan
 		}
-		if !looting && g.Equipped(item) {
-			qty, mark = "EQUIPPED", green
-			if pack[item] > 1 {
-				qty += fmt.Sprintf(" x%d", pack[item])
-			}
+		if entry.copy > 0 {
+			status = "Spare"
+		} else if !looting && g.Equipped(item) {
+			status, mark = "Equipped", green
 		}
 		if row+first == selected {
 			fg, c, b, mark = bg, bg, gold, bg
 		}
-		r.fill(mid+14, y-11, bagRight-mid-28, 22, b)
-		if row+first == selected {
-			r.text(mid+24, y, 18, fg, ">")
-		}
-		r.text(mid+44, y, 18, c, item.Info().Glyph)
-		r.text(mid+74, y, 18, fg, item.Info().Name)
-		r.right(bagRight-25, y, 16, mark, qty)
+		r.fill(mid+14, y-10, bagRight-mid-28, 20, b)
+		r.text(mid+23, y, 16, fg, string(inventoryLetter(first+row)))
+		r.text(mid+48, y, 18, c, item.Info().Glyph)
+		r.text(mid+74, y, 18, fg, r.fitText(18, statusRight-94-(mid+74), item.Info().Name))
+		r.right(statusRight, y, 16, mark, status)
+		r.right(qtyRight, y, 16, fg, fmt.Sprint(entry.quantity))
 	}
-	r.text(mid+20, 428, 16, dim, "[Up / Down] Select item")
+	if list.total > 0 {
+		if mode.quickPick() {
+			r.text(mid+20, 428, 16, dim, "Letter or Up / Down + Enter")
+		} else if !hasSelection {
+			r.text(mid+20, 428, 16, dim, "Letter or Up / Down")
+		}
+		if list.total > inventoryPageSize {
+			r.right(bagRight-20, 428, 16, dim, "[Tab] Next page")
+		}
+	}
+	if !hasSelection && list.total > 0 {
+		hint := "Choose an item to see its actions"
+		switch mode {
+		case ThrowPicker:
+			hint = "Choose an item to aim"
+		case EquipPicker:
+			hint = "Choose gear to equip or unequip"
+		case UsePicker:
+			hint = "Choose food or medicine"
+		case DropPicker:
+			hint = "Choose an item to drop"
+		}
+		r.text(bagLeft, 141, 20, dim, hint)
+	}
 	r.fill(mid, 448, bagRight-mid-4, 36, soft)
-	if mode == EquipPicker || mode == UsePicker {
-		if len(list) == 0 {
-			msg := "No gear to equip."
-			if mode == UsePicker {
+	if mode == EquipPicker || mode == UsePicker || mode == DropPicker {
+		if list.total == 0 {
+			msg := "Nothing to drop."
+			switch mode {
+			case EquipPicker:
+				msg = "No gear to equip."
+			case UsePicker:
 				msg = "No food or medicine."
 			}
 			r.text(mid+20, 141, 18, dim, msg)
 			return
 		}
-		r.itemDetails(g, list[selected], mode)
+		if hasSelection {
+			r.itemDetails(g, list.at(selected), mode)
+		}
 		return
 	}
 	if mode == ThrowPicker {
 		r.text(mid+20, 465, 18, white, "AIM A THROW")
-		if len(list) == 0 {
+		if list.total == 0 {
 			r.text(mid+20, 141, 18, dim, "Nothing to throw.")
 			return
 		}
 		r.text(mid+20, 506, 16, dim, "[Keypad] Aim")
 		r.text(mid+20, 538, 16, dim, "[Tab] Cycle enemies")
-		r.text(mid+20, 570, 16, dim, "[F / Enter] Throw for one turn")
+		r.text(mid+20, 570, 16, dim, "[Enter] Throw for one turn")
 		r.text(mid+20, 602, 16, dim, "[Esc] Cancel for free")
-		r.itemDetails(g, list[selected], mode)
+		if hasSelection {
+			r.itemDetails(g, list.at(selected), mode)
+		}
 		return
 	}
 	if looting {
 		r.text(mid+20, 465, 18, white, "YOUR PACK")
-		r.text(mid+20, 506, 16, dim, "Bandit badges")
+		r.text(mid+20, 506, 16, dim, "Bandit patches")
 		r.right(bagRight-24, 506, 18, gold, fmt.Sprint(g.Pack[game.BanditBadge]))
 		r.text(mid+20, 538, 16, dim, "Reserve rounds")
 		r.right(bagRight-24, 538, 18, white, fmt.Sprint(g.Pack[g.Weapon.Ammo()]))
-		if len(list) == 0 {
+		if list.total == 0 {
 			r.text(mid+20, 141, 18, dim, "Nothing left to take.")
-			r.text(bagLeft, 145, 20, dim, "Corpse searched")
+			r.text(bagLeft, 145, 20, dim, "Searched")
 			return
 		}
-		item := list[selected]
+		if !hasSelection {
+			return
+		}
+		item := list.at(selected).item
 		if item != game.BanditBadge && item != g.Weapon.Ammo() {
 			r.text(mid+20, 570, 16, dim, item.Info().Name)
 			r.right(bagRight-24, 570, 18, white, fmt.Sprint(g.Pack[item]))
 		}
-		r.itemDetails(g, item, mode)
+		r.itemDetails(g, list.at(selected), mode)
 		return
 	}
 	r.text(mid+20, 465, 18, white, "ON THE GROUND")
@@ -181,36 +272,51 @@ func (r *Renderer) DrawInventory(g *game.Game, selected int, mode InventoryMode)
 	if pile == (game.Pack{}) {
 		r.text(mid+20, 513, 16, dim, "Nothing at your feet.")
 	} else {
-		action := "[G] Pick up all"
-		if g.CorpseHere() != "" {
-			action = "[G] Search corpse"
+		action := "[Enter] Pick up all"
+		if g.LootHere() != "" {
+			action = "[Enter] Search"
 		}
 		r.right(bagRight-20, 465, 16, gold, action)
-		ground := pile.List()
+		ground := Loot.rows(g)
 		w := bagRight - mid
-		if len(ground) > 10 {
+		if ground.total > 10 {
 			w /= 2
 		}
-		for row, item := range ground {
+		for row := range min(20, ground.total) {
+			entry := ground.at(row)
+			item := entry.item
 			x, y := mid+(row/10)*w, 497+(row%10)*18
+			if row == 19 && ground.total > 20 {
+				r.text(x+16, y, 16, dim, fmt.Sprintf("+%d more", ground.total-row))
+				break
+			}
 			r.text(x+16, y, 16, itemColor(item), item.Info().Glyph)
-			r.text(x+38, y, 16, white, item.Info().Name)
-			r.right(x+w-16, y, 16, white, fmt.Sprint(pile[item]))
+			r.text(x+38, y, 16, white, r.fitText(16, w-90, item.Info().Name))
+			r.right(x+w-16, y, 16, white, fmt.Sprint(entry.quantity))
 		}
 	}
-	if len(list) == 0 {
+	if list.total == 0 {
 		r.text(bagLeft, 141, 20, dim, "No carried items")
 		r.text(mid+20, 141, 18, dim, "Your pack is empty.")
 		return
 	}
-	r.itemDetails(g, list[selected], mode)
+	if hasSelection {
+		r.itemDetails(g, list.at(selected), mode)
+	}
 }
 
-func (r *Renderer) itemDetails(g *game.Game, item game.Item, mode InventoryMode) {
+func (r *Renderer) itemDetails(g *game.Game, entry inventoryRow, mode InventoryMode) {
+	item := entry.item
 	looting := mode == Loot
-	count, loaded := g.Pack[item], g.Loaded[item]
+	count, loaded := entry.quantity, 0
+	if entry.copy == 0 {
+		loaded = g.Loaded[item]
+	}
 	if looting {
-		count, loaded = g.Ground[g.Player][item], g.GroundLoaded(item)
+		loaded = 0
+		if entry.copy == 0 {
+			loaded = g.GroundLoaded(item)
+		}
 	}
 	equipped := r.drawItemCard(g, item, count, loaded, 0)
 	info := item.Info()
@@ -221,28 +327,27 @@ func (r *Renderer) itemDetails(g *game.Game, item game.Item, mode InventoryMode)
 	}
 	if looting {
 		r.text(bagLeft, 609, 18, gold, fmt.Sprintf("[G / Enter] Take x%d", count))
-		r.text(bagLeft, 646, 16, dim, "Leave unselected items on the corpse.")
 		return
 	}
 	if mode == ThrowPicker {
-		r.text(bagLeft, 607, 18, gold, "[Enter] Select and aim")
-		if g.Equipped(item) && count == 1 {
+		r.text(bagLeft, 607, 18, gold, "[Enter] Aim throw")
+		if entry.copy == 0 && g.Equipped(item) {
 			r.text(bagLeft, 646, 16, red, "Throwing will unequip this item.")
 		}
 		return
 	}
 	if mode == EquipPicker {
 		action := "[Enter] Equip"
-		if g.Equipped(item) {
+		if entry.copy == 0 && g.Equipped(item) {
 			action = "[Enter] Unequip"
 		}
 		r.text(bagLeft, 607, 18, gold, action)
 		return
 	}
 	if mode == UsePicker {
-		action := "[Enter] Use"
+		action := "[A / Enter] Apply"
 		if item.Food() {
-			action = "[Enter] Eat"
+			action = "[A / Enter] Eat"
 		}
 		r.text(bagLeft, 607, 18, gold, action)
 		if g.HP == 100 {
@@ -250,35 +355,43 @@ func (r *Renderer) itemDetails(g *game.Game, item game.Item, mode InventoryMode)
 		}
 		return
 	}
-	drop := "[D] Drop one"
+	drop := "Drop one"
+	if item.IsGear() {
+		drop = "Drop"
+	} else if info.AmmoStack > 0 {
+		drop = fmt.Sprintf("Drop %d rounds", min(count, info.AmmoStack))
+	}
+	if mode == DropPicker {
+		r.text(bagLeft, 607, 18, gold, "[Enter] "+drop)
+		return
+	}
 	switch {
 	case item.IsGear():
 		equip := "[E] Equip"
-		if g.Equipped(item) {
+		if entry.copy == 0 && g.Equipped(item) {
 			equip = "[E] Unequip"
 		}
 		r.text(bagLeft, 607, 18, gold, equip)
-		drop = "[D] Drop"
-	case info.AmmoStack > 0:
-		drop = fmt.Sprintf("[D] Drop %d rounds", min(g.Pack[item], info.AmmoStack))
 	case info.Heal > 0:
-		action := "[U] Use"
+		action := "[A] Apply"
 		if item.Food() {
-			action = "[E] Eat"
+			action = "[A] Eat"
 		}
 		r.text(bagLeft, 607, 18, gold, action)
 		if g.HP == 100 {
 			r.right(bagValue, 607, 16, dim, "Full health")
 		}
 	case item == game.BanditBadge:
-		r.text(bagLeft, 607, 16, dim, "Only carried badges count toward score.")
+		r.text(bagLeft, 607, 16, dim, "Carried bandit patches count toward score.")
 	case info.Landing == "light":
 		r.text(bagLeft, 607, 16, dim, "Lights on landing")
 	case info.Landing == "blast" || info.Landing == "smoke":
 		r.text(bagLeft, 607, 16, dim, "Detonates on landing")
 	}
-	r.text(bagLeft, 646, 18, gold, drop)
-	r.right(bagValue, 646, 18, gold, "[T] Throw")
+	r.text(bagLeft, 646, 18, gold, "[D] "+drop)
+	if info.ThrowRange > 0 {
+		r.right(bagValue, 646, 18, gold, "[T] Throw")
+	}
 }
 
 func (r *Renderer) drawItemCard(g *game.Game, item game.Item, count, loaded, offset int) game.Item {
@@ -303,7 +416,7 @@ func (r *Renderer) drawItemCard(g *game.Game, item game.Item, count, loaded, off
 	}
 	comp := equipped.Info()
 	y := 375 + 16*max(0, descriptionLines-2)
-	row := func(label, value string, diff int) {
+	row := func(label, value string, diff float64) {
 		r.text(bagLeft+offset, y, 16, dim, label)
 		x := bagValue + offset
 		if diff != 0 && equipped != game.None {
@@ -311,13 +424,13 @@ func (r *Renderer) drawItemCard(g *game.Game, item game.Item, count, loaded, off
 			if diff < 0 {
 				color = red
 			}
-			r.right(x, y, 18, color, fmt.Sprintf("%+d", diff))
+			r.right(x, y, 18, color, fmt.Sprintf("%+g", diff))
 			x -= 56
 		}
 		r.right(x, y, 18, white, value)
 		y += 20
 	}
-	stat := func(label string, value, base int) { row(label, fmt.Sprint(value), value-base) }
+	stat := func(label string, value, base int) { row(label, fmt.Sprint(value), float64(value-base)) }
 	switch {
 	case info.Magazine > 0:
 		stat("LOADED", loaded, g.Loaded[equipped])
@@ -341,8 +454,9 @@ func (r *Renderer) drawItemCard(g *game.Game, item game.Item, count, loaded, off
 		}
 		after("HP AFTER MAX SHOT", game.MaxEnemyDamage("ranged"))
 	case info.Vision > 0:
-		stat("SIGHT RANGE", info.Vision, comp.Vision)
-		row("BASE SIGHT", fmt.Sprintf("%d tiles", game.Sight), 0)
+		sight := g.SightRangeWith(item)
+		row("SIGHT RANGE", fmt.Sprintf("%g tiles", sight), sight-g.SightRangeWith(g.Head))
+		row("BASE SIGHT", fmt.Sprintf("%g tiles", g.SightRangeWith(game.None)), 0)
 		row("SLOT", "Head", 0)
 	case info.Landing == "light":
 		row("LIGHT RADIUS", fmt.Sprintf("%d tiles", info.EffectRadius), 0)
@@ -351,6 +465,9 @@ func (r *Renderer) drawItemCard(g *game.Game, item game.Item, count, loaded, off
 		row("VALUE", "1 point each", 0)
 		row("STACK VALUE", fmt.Sprint(count), 0)
 		row("CARRIED SCORE", fmt.Sprint(g.Pack[item]), 0)
+	case item.FactionPatch() != "":
+		row("FACTION", item.FactionPatch(), 0)
+		row("QUANTITY", fmt.Sprint(count), 0)
 	case info.AmmoStack > 0:
 		row("ROUNDS", fmt.Sprint(count), 0)
 		row("CALIBER", info.Caliber, 0)

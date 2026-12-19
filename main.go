@@ -6,7 +6,6 @@ import (
 	"image/draw"
 	"log"
 	"os"
-	"slices"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -21,6 +20,7 @@ type app struct {
 	menuMode       int
 	menuFaction    int
 	chooseFaction  bool
+	menuLighting   game.Lighting
 	renderer       *ui.Renderer
 	patch          []byte
 	shimmer        image.Rectangle
@@ -30,8 +30,7 @@ type app struct {
 	turn           *game.Turn
 	ticks          int
 	pending        command
-	inventory      ui.InventoryMode
-	selected       int
+	inventory      ui.Inventory
 	numbers        ui.Numbers
 	animate        bool
 	waterTicks     int
@@ -47,7 +46,7 @@ func (a *app) Draw(screen *ebiten.Image) {
 		return
 	}
 	if a.run == nil {
-		a.renderer.DrawStart(a.menuMode, a.chooseFaction, a.menuFaction)
+		a.renderer.DrawStart(a.menuMode, a.chooseFaction, a.menuFaction, a.menuLighting)
 		screen.WritePixels(a.renderer.Pix)
 		a.dirty = false
 		return
@@ -59,8 +58,8 @@ func (a *app) Draw(screen *ebiten.Image) {
 	changed := a.shimmer
 	if a.dirty {
 		a.renderer.Draw(a.run, a.help, effect)
-		if a.inventory != ui.Closed && !a.help {
-			a.renderer.DrawInventory(a.run, a.selected, a.inventory)
+		if a.inventory.Mode != ui.Closed && !a.help {
+			a.renderer.DrawInventory(a.run, a.inventory)
 		} else if a.examineDetails && !a.help {
 			a.renderer.DrawExamineDetails(a.run)
 		}
@@ -68,7 +67,7 @@ func (a *app) Draw(screen *ebiten.Image) {
 	}
 	var overlay *image.RGBA
 	var bounds image.Rectangle
-	if a.inventory == ui.Closed && !a.help {
+	if a.inventory.Mode == ui.Closed && !a.help {
 		overlay, bounds = a.renderer.Overlay(effect, a.ticks, a.numbers)
 	}
 	// Restore the previous effect's pixels as well as painting the new ones.
@@ -78,7 +77,7 @@ func (a *app) Draw(screen *ebiten.Image) {
 	if changed.Empty() {
 		return
 	}
-	nightVision := a.run.Head == game.NVGs
+	nightVision := a.run.NightVisionActive()
 	if changed == a.renderer.Bounds() && bounds.Empty() && !nightVision {
 		screen.WritePixels(a.renderer.Pix)
 		return
@@ -116,6 +115,12 @@ func (a *app) updateStartMenu() {
 		*selection = (*selection + 1) % count
 	case pressed(ebiten.KeyEscape) && a.chooseFaction:
 		a.chooseFaction = false
+	case !a.chooseFaction && (pressed(ebiten.KeyArrowLeft) || pressed(ebiten.KeyArrowRight)):
+		if a.menuLighting == game.Daylight {
+			a.menuLighting = game.Night
+		} else {
+			a.menuLighting = game.Daylight
+		}
 	case pressed(ebiten.KeyEnter) || pressed(ebiten.KeyNumpadEnter):
 		if !a.chooseFaction {
 			a.chooseFaction, a.menuFaction = true, 0
@@ -127,6 +132,7 @@ func (a *app) updateStartMenu() {
 			} else {
 				a.run = game.NewSandbox(seed, faction)
 			}
+			a.run.SetLighting(a.menuLighting)
 		}
 	default:
 		return
@@ -135,8 +141,9 @@ func (a *app) updateStartMenu() {
 }
 
 type command struct {
-	key   ebiten.Key
-	delta image.Point
+	key     ebiten.Key
+	delta   image.Point
+	pressed bool
 }
 
 func (a *app) readCommand() command {
@@ -148,12 +155,12 @@ func (a *app) readCommand() command {
 		}
 		switch key {
 		case ebiten.KeyArrowUp:
-			if a.inventory == ui.Closed {
+			if a.inventory.Mode == ui.Closed {
 				continue
 			}
 			d.Y--
 		case ebiten.KeyArrowDown:
-			if a.inventory == ui.Closed {
+			if a.inventory.Mode == ui.Closed {
 				continue
 			}
 			d.Y++
@@ -161,15 +168,18 @@ func (a *app) readCommand() command {
 			key = ebiten.KeyDigit5
 		case ebiten.KeyM, ebiten.KeyB, ebiten.KeyT, ebiten.KeyI, ebiten.KeyG, ebiten.KeyU, ebiten.KeyE, ebiten.KeyA, ebiten.KeyD, ebiten.KeyTab, ebiten.KeyX, ebiten.KeyF, ebiten.KeyR, ebiten.KeyC, ebiten.KeyEscape, ebiten.KeyEnter, ebiten.KeyNumpadEnter:
 		default:
-			if physical < ebiten.KeyNumpad1 || physical > ebiten.KeyNumpad9 {
+			switch {
+			case physical >= ebiten.KeyNumpad1 && physical <= ebiten.KeyNumpad9:
+				i := int(key - ebiten.KeyDigit1)
+				d = image.Pt(i%3-1, 1-i/3)
+			case a.inventory.Mode != ui.Closed && key >= ebiten.KeyA && key <= ebiten.KeyZ:
+			default:
 				continue
 			}
-			i := int(key - ebiten.KeyDigit1)
-			d = image.Pt(i%3-1, 1-i/3)
 		}
-		cmd := command{key, d}
+		cmd := command{key: key, delta: d, pressed: true}
 		a.nextStep = 0
-		if d != (image.Point{}) && a.inventory == ui.Closed && a.run.Cursor == nil {
+		if d != (image.Point{}) && a.inventory.Mode == ui.Closed && a.run.Cursor == nil {
 			a.walking, a.heldKey, a.nextStep = cmd, physical, 21
 		}
 		return cmd
@@ -179,7 +189,7 @@ func (a *app) readCommand() command {
 	if a.nextStep > 0 {
 		held := inpututil.KeyPressDuration(a.heldKey)
 		switch {
-		case held == 0 || a.inventory != ui.Closed || a.run.Cursor != nil || a.run.Over():
+		case held == 0 || a.inventory.Mode != ui.Closed || a.run.Cursor != nil || a.run.Over():
 			a.nextStep = 0
 		case held >= a.nextStep && a.turn == nil:
 			a.nextStep = held + 6
@@ -194,78 +204,41 @@ func (a *app) play() {
 	if a.turn == nil {
 		return
 	}
-	if a.turn.Effect.Kind == game.NoEffect && !a.turn.Advance() {
-		a.turn = nil
-		return
+	if a.turn.Effect.Kind == game.NoEffect {
+		level := a.run.Level()
+		if !a.turn.Advance() {
+			if level != a.run.Level() {
+				a.numbers = nil
+				a.nextStep = 0
+			}
+			a.turn = nil
+			return
+		}
 	}
 	e := a.turn.Effect
 	a.ticks = ui.Duration(e)
+	a.renderer.FlashAlerts(e.Alerts)
 	if e.Kind != game.Shot {
-		a.numbers.Add(e.To, e.Delta)
+		a.numbers.AddHit(a.run, e.To, e.Delta)
 		for _, hit := range e.Hits {
-			a.numbers.Add(hit.At, hit.Delta)
+			a.numbers.AddHit(a.run, hit.At, hit.Delta)
 		}
 	}
 }
 
 func (a *app) manage(cmd command) {
-	g := a.run
-	list := a.inventory.List(g)
-	enter := cmd.key == ebiten.KeyEnter || cmd.key == ebiten.KeyNumpadEnter
+	key := cmd.key.String()
 	switch {
-	case cmd.key == ebiten.KeyI || cmd.key == ebiten.KeyEscape:
-		a.inventory = ui.Closed
-	case len(list) > 0 && cmd.delta.Y != 0:
-		a.selected = (a.selected + cmd.delta.Y + len(list)) % len(list)
-	case a.inventory == ui.ThrowPicker:
-		if enter && len(list) > 0 {
-			g.StartThrow(list[a.selected])
-			a.inventory = ui.Closed
-		}
-	case a.inventory == ui.EquipPicker:
-		if enter && len(list) > 0 {
-			g.ToggleEquip(list[a.selected])
-			a.inventory = ui.Closed
-		}
-	case a.inventory == ui.UsePicker:
-		if enter && len(list) > 0 {
-			a.useItem(list[a.selected])
-		}
-	case a.inventory == ui.Loot:
-		if len(list) > 0 && (cmd.key == ebiten.KeyG || enter) {
-			g.TakeLoot(list[a.selected])
-			a.selected = max(0, min(a.selected, len(g.Ground[g.Player].List())-1))
-		}
-	case cmd.key == ebiten.KeyG && g.CorpseHere() != "":
-		a.inventory, a.selected = ui.Loot, 0
-	case cmd.key == ebiten.KeyG:
-		g.Pickup()
-		if len(list) > 0 {
-			a.selected = slices.Index(g.Pack.List(), list[a.selected])
-		}
-	case len(list) == 0:
-		return
-	case cmd.key == ebiten.KeyT:
-		g.StartThrow(list[a.selected])
-		a.inventory = ui.Closed
-	case cmd.key == ebiten.KeyE && list[a.selected].IsGear():
-		g.ToggleEquip(list[a.selected])
-	case cmd.key == ebiten.KeyD:
-		g.Drop(list[a.selected])
-		a.selected = max(0, min(a.selected, len(g.Pack.List())-1))
-	default:
-		item := list[a.selected]
-		if (item.Food() && cmd.key == ebiten.KeyE) || (!item.Food() && cmd.key == ebiten.KeyU) {
-			a.useItem(item)
-		}
+	case cmd.delta.Y < 0:
+		key = "ArrowUp"
+	case cmd.delta.Y > 0:
+		key = "ArrowDown"
+	case cmd.key == ebiten.KeyNumpadEnter:
+		key = "Enter"
+	case cmd.key == ebiten.KeyTab && ebiten.IsKeyPressed(ebiten.KeyShift):
+		key = "Shift+Tab"
 	}
-}
-
-func (a *app) useItem(item game.Item) {
-	if healed := a.run.Consume(item); healed > 0 {
-		a.inventory = ui.Closed
-		a.numbers.Add(a.run.Player, healed)
-	}
+	a.numbers.Add(a.run.Player, a.inventory.Handle(a.run, key))
 }
 
 func (a *app) Update() error {
@@ -282,7 +255,14 @@ func (a *app) Update() error {
 		a.dirty = true
 		return nil
 	}
-	if inpututil.IsKeyJustPressed(ebiten.KeySlash) || inpututil.IsKeyJustPressed(ebiten.KeyH) || (a.help && inpututil.IsKeyJustPressed(ebiten.KeyEscape)) {
+	if a.run.IsSandbox() && inpututil.IsKeyJustPressed(ebiten.KeyF4) {
+		a.run.SetLighting((a.run.Lighting() + 1) % (game.Underground + 1))
+		a.dirty = true
+		return nil
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeySlash) ||
+		((a.help || a.inventory.Mode == ui.Closed) && inpututil.IsKeyJustPressed(ebiten.KeyH)) ||
+		(a.help && inpututil.IsKeyJustPressed(ebiten.KeyEscape)) {
 		a.nextStep = 0
 		a.help = !a.help
 		a.dirty = true
@@ -306,12 +286,15 @@ func (a *app) Update() error {
 	}
 	if len(a.numbers) > 0 {
 		a.numbers.Tick()
-		a.animate = a.animate || a.inventory == ui.Closed
+		a.animate = a.animate || a.inventory.Mode == ui.Closed
+	}
+	if a.renderer.TickAlerts() {
+		a.animate = true
 	}
 	cmd := a.readCommand()
 	if a.turn != nil {
 		// Hold one early keypress until the whole exchange finishes.
-		if a.pending == (command{}) {
+		if !a.pending.pressed {
 			a.pending = cmd
 		}
 		a.ticks--
@@ -329,7 +312,7 @@ func (a *app) Update() error {
 		a.turn = nil
 		cmd, a.pending = a.pending, command{}
 	}
-	if cmd == (command{}) {
+	if !cmd.pressed {
 		return nil
 	}
 	a.dirty = true
@@ -339,7 +322,7 @@ func (a *app) Update() error {
 		if cmd.key == ebiten.KeyEnter || cmd.key == ebiten.KeyNumpadEnter {
 			a.startMenu()
 		}
-	case a.inventory != ui.Closed:
+	case a.inventory.Mode != ui.Closed:
 		a.manage(cmd)
 	case g.Throwing != game.None:
 		switch cmd.key {
@@ -356,7 +339,7 @@ func (a *app) Update() error {
 			}
 		}
 	case cmd.key == ebiten.KeyI:
-		a.inventory, a.selected = ui.Carry, 0
+		a.inventory = ui.OpenInventory(ui.Carry)
 	case cmd.key == ebiten.KeyX:
 		if g.Cursor == nil {
 			g.ToggleExamine()
@@ -374,16 +357,18 @@ func (a *app) Update() error {
 			g.Look(cmd.delta)
 		}
 	case cmd.key == ebiten.KeyT:
-		a.inventory, a.selected = ui.ThrowPicker, 0
+		a.inventory = ui.OpenInventory(ui.ThrowPicker)
 	case cmd.key == ebiten.KeyE:
-		a.inventory, a.selected = ui.EquipPicker, 0
+		a.inventory = ui.OpenInventory(ui.EquipPicker)
 	case cmd.key == ebiten.KeyA:
-		a.inventory, a.selected = ui.UsePicker, 0
+		a.inventory = ui.OpenInventory(ui.UsePicker)
+	case cmd.key == ebiten.KeyD:
+		a.inventory = ui.OpenInventory(ui.DropPicker)
 	case cmd.key == ebiten.KeyM:
 		g.CycleMode()
 	case cmd.key == ebiten.KeyG:
-		if g.CorpseHere() != "" {
-			a.inventory, a.selected = ui.Loot, 0
+		if g.LootHere() != "" {
+			a.inventory = ui.OpenInventory(ui.Loot)
 		} else {
 			g.Pickup()
 		}

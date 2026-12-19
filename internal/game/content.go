@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -84,6 +86,7 @@ type factionInfo struct {
 	Health        int            `json:"health"`
 	pack          Pack
 	weapon, armor Item
+	patch         Item
 }
 
 type definitions struct {
@@ -234,12 +237,14 @@ var builtInItems = map[string]Item{
 	"pm": PM, "carbine": Carbine, "jacket": Jacket, "vest": Vest, "medkit": Medkit,
 	"bandage": Bandage, "rations": Rations, "rounds": Rounds, "rdg1": RDG1, "rdg5": RDG5,
 	"meat": Meat, "bandit_badge": BanditBadge, "headlamp": Headlamp, "nvgs": NVGs, "chem_light": ChemLight, "knife": Knife,
+	"binoculars": Binoculars,
 }
 
 var builtInTerrain = map[string]Tile{
 	"grass": Grass, "sedge": Sedge, "road": Road, "reeds": Reeds, "water": Water,
 	"bridge": Bridge, "tree": Tree, "wall": Wall, "rock": Rock, "dry_grass": DryGrass,
 	"wood_wall": WoodWall, "door": Door, "crate": Crate, "ash": Ash,
+	"rusted_vehicle": RustedVehicle, "warehouse_floor": WarehouseFloor, "campfire": Campfire, "stash": Stash,
 }
 
 func readContent(files fs.FS) (definitions, error) {
@@ -269,7 +274,8 @@ func readContent(files fs.FS) (definitions, error) {
 		return data, err
 	}
 	for key := range builtInItems {
-		if _, ok := items[key]; !ok {
+		// Older editable content packs predate the binoculars.
+		if _, ok := items[key]; !ok && key != "binoculars" {
 			return data, fmt.Errorf("items/%s.json: required item is missing", key)
 		}
 	}
@@ -299,6 +305,27 @@ func readContent(files fs.FS) (definitions, error) {
 	}
 	if data.factions, err = loadFactions(files, items, data.items); err != nil {
 		return data, err
+	}
+	for _, id := range slices.Sorted(maps.Keys(data.factions)) {
+		faction := data.factions[id]
+		if id == "bandits" {
+			faction.patch = BanditBadge
+		} else {
+			if nextItem >= itemCount {
+				return data, fmt.Errorf("item capacity reached adding the %s faction patch", faction.Name)
+			}
+			faction.patch = nextItem
+			data.items[nextItem] = ItemInfo{
+				Appearance: Appearance{
+					Name: faction.Name + " patch", Glyph: "$",
+					Description: "A faction patch from " + faction.Name + ".", Color: 0xbcb082,
+				},
+				Category: "TROPHY",
+			}
+			nextItem++
+		}
+		data.items[faction.patch].factionPatch = faction.Name
+		data.factions[id] = faction
 	}
 	if data.enemies, err = loadEnemies(files, items, data.items, data.factions); err != nil {
 		return data, err
@@ -373,7 +400,7 @@ func loadTerrain(files fs.FS) ([256]TerrainInfo, error) {
 	var tiles [256]TerrainInfo
 	ids := make(map[string]Tile)
 	next := 128
-	err := readDefinitions(files, "terrain", func(id string, info *TerrainInfo) error {
+	register := func(id string, info *TerrainInfo, source fs.FS) error {
 		tile, builtIn := builtInTerrain[id]
 		if !builtIn {
 			if next >= len(tiles) {
@@ -382,7 +409,7 @@ func loadTerrain(files fs.FS) ([256]TerrainInfo, error) {
 			tile = Tile(next)
 			next++
 		}
-		if err := info.Appearance.load(files); err != nil {
+		if err := info.Appearance.load(source); err != nil {
 			return err
 		}
 		if info.Cover < 0 || info.Cover > 2 {
@@ -397,12 +424,26 @@ func loadTerrain(files fs.FS) ([256]TerrainInfo, error) {
 		}
 		tiles[tile], ids[id] = *info, tile
 		return nil
+	}
+	err := readDefinitions(files, "terrain", func(id string, info *TerrainInfo) error {
+		return register(id, info, files)
 	})
 	if err != nil {
 		return tiles, err
 	}
 	for id := range builtInTerrain {
 		if ids[id] == 0 {
+			switch builtInTerrain[id] {
+			case RustedVehicle, WarehouseFloor, Campfire, Stash:
+				var info TerrainInfo
+				if err := readJSON(content.Files, "terrain/"+id+".json", &info); err != nil {
+					return tiles, err
+				}
+				if err := register(id, &info, content.Files); err != nil {
+					return tiles, err
+				}
+				continue
+			}
 			return tiles, fmt.Errorf("terrain/%s.json: required terrain is missing", id)
 		}
 	}

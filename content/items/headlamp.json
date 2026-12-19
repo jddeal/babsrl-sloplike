@@ -2,10 +2,10 @@
   "name": "Headlamp",
   "glyph": "h",
   "category": "OPTICS",
-  "description": "A canvas headband and a wide lamp.\nLights the way through the swamp.",
+  "description": "A hands-free flashlight. Restores\nnormal sight in darkness.",
   "art": "art/headlamp.txt",
   "color": "#ffc568",
-  "vision": 7,
+  "vision": 5,
   "throw_range": 6,
   "impact_damage": 2
 }

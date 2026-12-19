@@ -1,0 +1,11 @@
+{
+  "name": "Binoculars",
+  "glyph": "b",
+  "category": "OPTICS",
+  "description": "Wide lenses double your sight\nrange in daylight.",
+  "art": "art/binoculars.txt",
+  "color": "#9bb6c1",
+  "vision": 10,
+  "throw_range": 5,
+  "impact_damage": 3
+}

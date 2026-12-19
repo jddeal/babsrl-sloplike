@@ -6,7 +6,7 @@ import (
 	"stalkerl/internal/game"
 )
 
-func (r *Renderer) DrawStart(mode int, chooseFaction bool, selected int) {
+func (r *Renderer) DrawStart(mode int, chooseFaction bool, selected int, lighting game.Lighting) {
 	r.fill(0, 0, Width, Height, bg)
 	const x, y, w, h = 300, 148, 680, 500
 	r.fill(x, y, w, h, line)
@@ -16,8 +16,10 @@ func (r *Renderer) DrawStart(mode int, chooseFaction bool, selected int) {
 	r.fill(x+36, y+116, w-72, 1, line)
 
 	if !chooseFaction {
-		r.menuRow(x+36, y+166, w-72, mode == 0, "New run", "Cross a randomized swamp and reach the eastern exit.")
+		r.menuRow(x+36, y+166, w-72, mode == 0, "New run", "Cross the swamp and extract through the bandit camp.")
 		r.menuRow(x+36, y+240, w-72, mode == 1, "Sandbox", "Try every item against stationary, respawning enemies.")
+		r.text(x+36, y+345, 18, white, "Starting light")
+		r.right(x+w-36, y+345, 18, gold, "[Left / Right] "+lighting.String())
 	} else {
 		r.text(x+36, y+146, 18, white, "Choose your faction")
 		for i, faction := range game.PlayableFactions() {

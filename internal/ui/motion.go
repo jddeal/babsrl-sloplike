@@ -13,6 +13,9 @@ const numberLife = 42 // 700 ms at 60 ticks per second
 type number struct {
 	at         game.Point
 	delta, age int
+	victim     *game.Enemy
+	playerHit  bool
+	corpse     string
 }
 
 // Numbers finish drifting independently of turn playback.
@@ -23,6 +26,19 @@ func (ns *Numbers) Add(at game.Point, delta int) {
 		return
 	}
 	*ns = append(*ns, number{at: at, delta: delta})
+}
+
+func (ns *Numbers) AddHit(g *game.Game, at game.Point, delta int) {
+	if delta >= 0 {
+		ns.Add(at, delta)
+		return
+	}
+	n := number{at: at, delta: delta, playerHit: at == g.Player}
+	if !n.playerHit && g.Visible(at) {
+		n.victim = g.VisibleEnemy(at)
+		n.corpse = g.Corpses[at.Y][at.X]
+	}
+	*ns = append(*ns, n)
 }
 
 func (ns *Numbers) Tick() {
@@ -88,32 +104,16 @@ func (r *Renderer) Overlay(e game.Effect, remaining int, ns Numbers) (*image.RGB
 		draw.Draw(r.overlay, r.overlayBounds, image.Transparent, image.Point{}, draw.Src)
 		r.overlayBounds = image.Rectangle{}
 	}
-	if !Animated(e) && len(ns) == 0 {
+	if !Animated(e) && len(ns) == 0 && len(r.alertFlashes) == 0 {
 		return r.overlay, r.overlayBounds
 	}
 	base := r.RGBA
 	r.RGBA, r.drawingOverlay = r.overlay, true
-	switch e.Kind {
-	case game.Blast:
-		tick := Duration(e) - remaining
-		r.drawRipples(tick)
-		r.burst(e, tick)
-	case game.Puff:
-		r.burst(e, Duration(e)-remaining)
-	case game.Toss:
-		p := bullet(e, remaining)
-		d := Duration(e)
-		p.Y = max(ch/2, p.Y-4*32*(remaining-1)*(d-remaining+1)/(d*d))
-		r.center(p.X, p.Y, 22, bg, e.Item.Info().Glyph)
-		r.center(p.X, p.Y, 20, gold, e.Item.Info().Glyph)
-	case game.Shot:
-		p := bullet(e, remaining)
-		if !r.visible[p.Y/ch][p.X/cw] {
-			break
-		}
-		r.center(p.X, p.Y, 22, bg, "*")
-		r.center(p.X, p.Y, 20, 0xffed93, "*")
+	if r.run == nil || !r.run.NVGBlinded() {
+		r.drawEffect(e, remaining)
 	}
+	r.drawAlertFlashes()
+	r.drawHitPulses(ns)
 	var occupied []image.Rectangle
 	for i := len(ns) - 1; i >= 0; i-- {
 		n := ns[i]
@@ -150,6 +150,98 @@ func (r *Renderer) Overlay(e game.Effect, remaining int, ns Numbers) (*image.RGB
 	}
 	r.RGBA, r.drawingOverlay = base, false
 	return r.overlay, r.overlayBounds
+}
+
+func (r *Renderer) drawEffect(e game.Effect, remaining int) {
+	switch e.Kind {
+	case game.Blast, game.Puff:
+		tick := Duration(e) - remaining
+		if e.Kind == game.Blast {
+			r.drawRipples(tick)
+		}
+		r.burst(e, tick)
+	case game.Toss:
+		p := bullet(e, remaining)
+		d := Duration(e)
+		p.Y = max(ch/2, p.Y-4*32*(remaining-1)*(d-remaining+1)/(d*d))
+		r.center(p.X, p.Y, 22, bg, e.Item.Info().Glyph)
+		r.center(p.X, p.Y, 20, gold, e.Item.Info().Glyph)
+	case game.Shot:
+		r.drawMuzzleFlash(e, Duration(e)-remaining)
+		p := bullet(e, remaining)
+		if !r.visible[p.Y/ch][p.X/cw] {
+			return
+		}
+		r.center(p.X, p.Y, 22, bg, "*")
+		r.center(p.X, p.Y, 20, 0xffed93, "*")
+	}
+}
+
+func (r *Renderer) drawHitPulses(ns Numbers) {
+	if r.run == nil {
+		return
+	}
+	wave := [...]int{92, 88, 75, 61, 48, 37, 28, 25, 37, 48, 42, 32, 22, 12}
+	for _, n := range ns {
+		if n.age >= len(wave) {
+			continue
+		}
+		p := n.at
+		glyph, size, fg, background := "%", 18, ink(0xca7361), ink(0x421b20)
+		switch {
+		case n.playerHit:
+			p = r.run.Player
+			if r.run.HP > 0 {
+				glyph, size, fg, background = "@", 22, bg, gold
+				if r.run.Flames[p.Y][p.X] > 0 {
+					fg, background = white, 0xa33c1b
+				}
+			}
+		case n.victim != nil:
+			p = n.victim.Pos
+			if n.victim.HP > 0 {
+				info := n.victim.Info()
+				glyph, size, fg, background = info.Glyph, 20, ink(info.Color), ink(info.Background)
+			}
+		case n.corpse == "" || r.run.Corpses[p.Y][p.X] != n.corpse || r.run.VisibleEnemy(p) != nil:
+			continue
+		}
+		if !r.visible[p.Y][p.X] || cellRect(p).Overlaps(r.examinePanel) {
+			continue
+		}
+		strength := wave[n.age]
+		r.drawCell(p, glyph, size, fg.blend(0xffe4d8, strength), background.blend(0xb83335, strength))
+	}
+}
+
+func (r *Renderer) drawMuzzleFlash(e game.Effect, age int) {
+	if r.run == nil || age < 0 || age >= 5 {
+		return
+	}
+	for _, p := range e.Muzzle {
+		if cellRect(p).Overlaps(r.examinePanel) {
+			continue
+		}
+		tile := r.run.Map.At(p)
+		style := terrainStyle(tile)
+		glyph, size := terrainGlyph(tile), terrainSize(tile)
+		for _, enemy := range r.run.Enemies {
+			if enemy.Pos == p {
+				glyph, size = enemy.Info().Glyph, 20
+				break
+			}
+		}
+		if p == r.run.Player {
+			glyph, size = "@", 22
+		}
+		strength := 78 - 12*age
+		if p == e.From {
+			strength += 16
+		}
+		fg := style.fg.blend(0x322316, strength)
+		background := style.bg.blend(0xffd38a, strength)
+		r.drawCell(p, glyph, size, fg, background)
+	}
 }
 
 // The flash travels out one ring at a time. Embers fade behind it.

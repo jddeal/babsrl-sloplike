@@ -73,6 +73,7 @@ func NewSandbox(seed int64, faction Faction) *Game {
 	}
 	g.log("Sandbox: gear, supplies, and targets from west to east.")
 	g.log("Alt shows item names. F3 toggles fog. F2 opens the start menu.")
+	g.log("F4 cycles daylight, night, and underground lighting.")
 	return g
 }
 

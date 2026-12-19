@@ -44,6 +44,82 @@ func TestNumberLifetime(t *testing.T) {
 	}
 }
 
+func TestHitPulseFollowsActorsAndFades(t *testing.T) {
+	g, r := openField(), New()
+	enemy := &game.Enemy{Pos: g.Player.Add(image.Pt(2, 0)), HP: 14}
+	g.Enemies = []*game.Enemy{enemy}
+	var hits Numbers
+	hits.AddHit(g, enemy.Pos, -2)
+	hits.AddHit(g, g.Player, -10)
+	hits.AddHit(g, g.Player.Add(image.Pt(1, 0)), 0)
+	enemy.Pos = enemy.Pos.Add(image.Pt(0, 1))
+	r.Draw(g, false, game.Effect{})
+	layer, _ := r.Overlay(game.Effect{}, 0, hits)
+	for _, p := range []game.Point{g.Player, enemy.Pos} {
+		box := cellRect(p)
+		c := layer.RGBAAt(box.Min.X, box.Min.Y)
+		if c.A == 0 || c.R <= c.G {
+			t.Fatalf("missing red hit pulse at %v", p)
+		}
+		glyph := false
+		for y := box.Min.Y; y < box.Max.Y; y++ {
+			for x := box.Min.X; x < box.Max.X; x++ {
+				glyph = glyph || layer.RGBAAt(x, y) != c
+			}
+		}
+		if !glyph {
+			t.Fatalf("pulse hid the actor glyph at %v", p)
+		}
+	}
+	for range numberLife / 2 {
+		hits.Tick()
+	}
+	layer, _ = r.Overlay(game.Effect{}, 0, hits)
+	c := cellRect(enemy.Pos).Min
+	if len(hits) != 2 || layer.RGBAAt(c.X, c.Y).A != 0 {
+		t.Fatal("body pulse should fade before the damage numbers")
+	}
+}
+
+func TestTargetAlertFlashAndStatus(t *testing.T) {
+	g, r := openField(), New()
+	e := &game.Enemy{Pos: g.Player.Add(image.Pt(3, 0)), HP: 16}
+	g.Enemies, g.Target = []*game.Enemy{e}, e
+	r.Draw(g, false, game.Effect{})
+	status := image.Rect(left, 675, right, 698)
+	before := r.SubImage(status).(*image.RGBA)
+	sample := func(src *image.RGBA) []byte {
+		var pixels []byte
+		for y := status.Min.Y; y < status.Max.Y; y++ {
+			i := src.PixOffset(status.Min.X, y)
+			pixels = append(pixels, src.Pix[i:i+4*status.Dx()]...)
+		}
+		return pixels
+	}
+	unaware := sample(before)
+	turn := g.Begin(game.Fire, game.Point{})
+	if turn == nil || !e.Alerted() || len(turn.Effect.Alerts) != 1 {
+		t.Fatal("firing should immediately alert the target")
+	}
+	r.FlashAlerts(turn.Effect.Alerts)
+	r.Draw(g, false, turn.Effect)
+	if bytes.Equal(unaware, sample(r.RGBA)) {
+		t.Fatal("target panel did not update when the enemy was alerted")
+	}
+	layer, _ := r.Overlay(game.Effect{}, 0, nil)
+	p := cellRect(e.Pos).Min
+	if layer.RGBAAt(p.X, p.Y) != ink(0xffb344).color() {
+		t.Fatal("target did not flash amber")
+	}
+	for range alertFlashLife {
+		r.TickAlerts()
+	}
+	_, bounds := r.Overlay(game.Effect{}, 0, nil)
+	if !bounds.Empty() {
+		t.Fatal("alert flash did not expire")
+	}
+}
+
 func TestOverlayBoundsAndCleanup(t *testing.T) {
 	r := New()
 	g := openField()
@@ -71,6 +147,28 @@ func TestOverlayBoundsAndCleanup(t *testing.T) {
 	}
 }
 
+func TestPlayerMuzzleFlashLightsNearbyTiles(t *testing.T) {
+	g, r := openField(), New()
+	g.Head = game.Binoculars
+	e := &game.Enemy{Pos: g.Player.Add(image.Pt(8, 0)), HP: 16}
+	g.Enemies, g.Target = []*game.Enemy{e}, e
+	turn := g.Begin(game.Fire, image.Point{})
+	if turn == nil || len(turn.Effect.Muzzle) != 9 {
+		t.Fatal("a player shot should have a 3×3 muzzle flash in the open")
+	}
+	shot := turn.Effect
+	r.Draw(g, false, shot)
+	layer, _ := r.Overlay(shot, Duration(shot), nil)
+	p := cellRect(g.Player.Add(image.Pt(0, -1))).Min
+	if layer.RGBAAt(p.X, p.Y).A == 0 {
+		t.Fatal("player muzzle flash did not light a neighboring tile")
+	}
+	layer, _ = r.Overlay(shot, Duration(shot)-5, nil)
+	if layer.RGBAAt(p.X, p.Y).A != 0 {
+		t.Fatal("player muzzle flash did not fade during the shot")
+	}
+}
+
 func TestInventory(t *testing.T) {
 	r := New()
 	g := game.New(72)
@@ -78,21 +176,21 @@ func TestInventory(t *testing.T) {
 	g.Ground[g.Player] = g.Pack
 	r.Draw(g, false, game.Effect{})
 	for i := range g.Pack.List() {
-		r.DrawInventory(g, i, Carry)
+		r.DrawInventory(g, Inventory{Mode: Carry, selected: i})
 		if r.RGBAAt(side/2+18, rowStart+rowHeight*i) != gold.color() {
 			t.Fatal("missing row selection")
 		}
 	}
 	g.Pack = game.Pack{}
-	r.DrawInventory(g, 0, Carry)
+	r.DrawInventory(g, Inventory{Mode: Carry, selected: 0})
 }
 
 func TestThrowPlayback(t *testing.T) {
 	r := New()
 	for item, landing := range map[game.Item]game.EffectKind{game.RDG1: game.Puff, game.RDG5: game.Blast} {
-		g := game.New(72)
+		g := openField()
 		g.StartThrow(item)
-		g.Cycle()
+		g.Look(image.Pt(3, 0))
 		r.Draw(g, false, game.Effect{})
 		turn := g.Begin(game.Throw, game.Point{})
 		if turn == nil {

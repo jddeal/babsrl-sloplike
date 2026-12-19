@@ -1,6 +1,10 @@
 package game
 
 func (g *Game) StartThrow(i Item) {
+	g.StartThrowCopy(i, false)
+}
+
+func (g *Game) StartThrowCopy(i Item, primary bool) {
 	if g.Over() || g.Pack[i] == 0 {
 		return
 	}
@@ -9,10 +13,12 @@ func (g *Game) StartThrow(i Item) {
 		p = g.Target.Pos
 	}
 	g.Throwing, g.Cursor = i, &p
+	g.throwPrimary = primary
 }
 
 func (g *Game) CancelThrow() {
 	g.Throwing, g.Cursor = None, nil
+	g.throwPrimary = false
 }
 
 // ThrowProblem is shared by the aiming preview and the turn validator.
@@ -82,15 +88,17 @@ func (g *Game) land(toss Effect) Effect {
 		// The initial cloud already affects enemies on the throw turn.
 		c := g.newCloud(p, info.EffectRadius, info.EffectDuration)
 		g.clouds = append(g.clouds, c)
+		effect := Effect{Kind: Puff, To: p, Area: c.rings[0]}
+		g.makeNoise(&effect, p, 3)
 		g.refreshSmoke()
-		return Effect{Kind: Puff, To: p, Area: c.rings[0]}
+		return effect
 	}
 	g.log("Threw %s.", i.Info().Name)
 	g.place(p, i, 1)
 	g.storeMagazine(p, i, toss.loaded)
 	impact := Effect{Kind: Impact, To: p}
+	g.makeNoise(&impact, p, 2)
 	if e := g.at(p); e != nil {
-		e.alert = true
 		impact.Delta = -min(e.HP, i.Info().ImpactDamage)
 		g.damage(e, -impact.Delta)
 	}
@@ -100,11 +108,7 @@ func (g *Game) land(toss Effect) Effect {
 func (g *Game) blast(center Point, info ItemInfo) Effect {
 	g.log("RDG-5 explodes!")
 	effect := Effect{Kind: Blast, To: center, Area: g.Area(center, info.EffectRadius)}
-	for _, e := range g.Enemies {
-		if Distance(e.Pos, center) <= 18 {
-			e.alert = true
-		}
-	}
+	g.makeNoise(&effect, center, blastNoise)
 	// Freeze the footprint before breaking walls. A wall still shields
 	// the tile behind it from the impact that knocks it down.
 	lost, broken, fires := 0, 0, 0

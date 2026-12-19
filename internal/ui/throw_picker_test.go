@@ -23,12 +23,12 @@ func TestEquipAndUsePickers(t *testing.T) {
 			t.Fatalf("picker %d lists %v, want %v", test.mode, got, test.want)
 		}
 		for selected := range test.want {
-			r.DrawInventory(g, selected, test.mode)
+			r.DrawInventory(g, Inventory{Mode: test.mode, selected: selected})
 		}
 	}
 	g.Pack = game.Pack{}
-	r.DrawInventory(g, 0, EquipPicker)
-	r.DrawInventory(g, 0, UsePicker)
+	r.DrawInventory(g, Inventory{Mode: EquipPicker, selected: 0})
+	r.DrawInventory(g, Inventory{Mode: UsePicker, selected: 0})
 }
 
 func TestThrowPicker(t *testing.T) {
@@ -41,7 +41,7 @@ func TestThrowPicker(t *testing.T) {
 	}
 	r := New()
 	r.Draw(g, false, game.Effect{})
-	r.DrawInventory(g, 3, ThrowPicker)
+	r.DrawInventory(g, Inventory{Mode: ThrowPicker, selected: 3})
 	rowColor := func(i int) ink {
 		c := r.RGBAAt(mid+18, rowStart+rowHeight*i)
 		return ink(c.R)<<16 | ink(c.G)<<8 | ink(c.B)
@@ -57,5 +57,5 @@ func TestThrowPicker(t *testing.T) {
 		t.Fatal("ordinary items must remain available when specials run out")
 	}
 	g.Pack = game.Pack{}
-	r.DrawInventory(g, 0, ThrowPicker)
+	r.DrawInventory(g, Inventory{Mode: ThrowPicker, selected: 0})
 }

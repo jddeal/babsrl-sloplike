@@ -7,10 +7,9 @@ import (
 )
 
 const (
-	Width      = 72
-	Height     = 36
-	Sight      = 5
-	alertRange = 11
+	Width  = 72
+	Height = 36
+	Sight  = 5
 )
 
 type Point = image.Point
@@ -21,20 +20,24 @@ var directions = [...]Point{pt(0, -1), pt(1, 0), pt(0, 1), pt(-1, 0), pt(-1, -1)
 type Tile byte
 
 const (
-	Grass    Tile = '.'
-	Sedge    Tile = ','
-	Road     Tile = ':'
-	Reeds    Tile = '"'
-	Water    Tile = '~'
-	Bridge   Tile = '='
-	Tree     Tile = 'T'
-	Wall     Tile = '#'
-	Rock     Tile = 'O'
-	DryGrass Tile = ';'
-	WoodWall Tile = '|'
-	Door     Tile = 'D'
-	Crate    Tile = 'X'
-	Ash      Tile = '_'
+	Grass          Tile = '.'
+	Sedge          Tile = ','
+	Road           Tile = ':'
+	Reeds          Tile = '"'
+	Water          Tile = '~'
+	Bridge         Tile = '='
+	Tree           Tile = 'T'
+	Wall           Tile = '#'
+	Rock           Tile = 'O'
+	DryGrass       Tile = ';'
+	WoodWall       Tile = '|'
+	Door           Tile = 'D'
+	Crate          Tile = 'X'
+	Ash            Tile = '_'
+	RustedVehicle  Tile = 'V'
+	WarehouseFloor Tile = '+'
+	Campfire       Tile = '^'
+	Stash          Tile = '$'
 )
 
 type terrainFlags uint8
@@ -78,8 +81,11 @@ func (m *Marsh) step(from, to Point) bool {
 		return false
 	}
 	return from.X == to.X || from.Y == to.Y ||
-		m.At(pt(from.X, to.Y)).walkable() || m.At(pt(to.X, from.Y)).walkable()
+		m.At(pt(from.X, to.Y)).allowsCornerStep() || m.At(pt(to.X, from.Y)).allowsCornerStep()
 }
+
+// The rounded edges of freestanding obstacles leave room to step past.
+func (t Tile) allowsCornerStep() bool { return t.walkable() || t == Rock || t == Tree }
 
 func abs(n int) int           { return max(n, -n) }
 func Distance(a, b Point) int { return max(abs(a.X-b.X), abs(a.Y-b.Y)) }

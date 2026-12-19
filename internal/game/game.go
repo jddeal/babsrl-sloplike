@@ -9,12 +9,14 @@ import (
 )
 
 type Enemy struct {
-	Pos      Point
-	Kind     string
-	Weapon   Item
-	HP       int
-	alert    bool
-	cooldown int
+	Pos        Point
+	Kind       string
+	Weapon     Item
+	HP         int
+	alert      bool
+	cooldown   int
+	lastKnown  Point
+	alertUntil int
 }
 
 func (e *Enemy) Info() EnemyInfo {
@@ -83,6 +85,7 @@ const (
 	Blast
 	Puff
 	Burn
+	Alert
 )
 
 type Hit struct {
@@ -101,14 +104,20 @@ type Effect struct {
 	rayAim        Point
 	Item          Item
 	Area          []Point
+	Muzzle        []Point
 	RippleSources []Point
 	Hits          []Hit
+	Alerts        []*Enemy
 }
 
 type Game struct {
-	Map     Marsh
-	faction Faction
-	sandbox *sandboxState
+	Map       Marsh
+	faction   Faction
+	sandbox   *sandboxState
+	lighting  Lighting
+	waitSight int
+	surveyed  [Height][Width]float64
+	level     int
 
 	Light                      [Height][Width]Light
 	LightStrength              [Height][Width]uint8
@@ -122,8 +131,10 @@ type Game struct {
 	Ground                     map[Point]Pack
 	magazines                  map[Point]Pack
 	Crouched                   bool
+	LastNoise                  int
 	HoldingBreath              bool
 	Throwing                   Item
+	throwPrimary               bool
 	Smoke                      [Height][Width]uint8
 	clouds                     []cloud
 	Flames                     [Height][Width]uint8
@@ -175,7 +186,10 @@ func newGame(seed int64, faction Faction) *Game {
 func New(seed int64) *Game { return NewRun(seed, Loner) }
 
 func NewRun(seed int64, faction Faction) *Game {
+	const startingClearance = 12
+	const nearSpawnLimit = 24
 	g := newGame(seed, faction)
+	g.level = 1
 	r := g.rng
 
 	for attempt := 0; ; attempt++ {
@@ -185,7 +199,7 @@ func NewRun(seed int64, faction Faction) *Game {
 		g.Map = generate(r, g.Player)
 		// Draw spawns and an eastern exit from the same connected component.
 		d := g.Map.routes(g.Player)
-		var exits, near, far []Point
+		var exits, supplies, near, far []Point
 		for y, row := range d {
 			for x, n := range row {
 				if n == 0 || g.Map[y][x].Info().opens != 0 {
@@ -196,18 +210,20 @@ func NewRun(seed int64, faction Faction) *Game {
 				switch {
 				case x == Width-1:
 					exits = append(exits, p)
-				case dist > alertRange:
+				case dist > nearSpawnLimit:
 					far = append(far, p)
-				case dist >= 4 && dist <= Sight && g.Visible(p):
+				case dist > startingClearance:
 					near = append(near, p)
+				case dist >= 4 && dist <= Sight && g.Visible(p):
+					supplies = append(supplies, p)
 				}
 			}
 		}
-		if len(exits) == 0 || len(near) < len(catalog.spawns.Near)+5 || len(far) < len(catalog.spawns.Far)+14 {
+		if len(exits) == 0 || len(supplies) < 5 || len(near) < len(catalog.spawns.Near) || len(far) < len(catalog.spawns.Far)+15 {
 			continue
 		}
 		g.Exit = exits[r.Intn(len(exits))]
-		for _, pool := range [][]Point{near, far} {
+		for _, pool := range [][]Point{supplies, near, far} {
 			r.Shuffle(len(pool), func(i, j int) { pool[i], pool[j] = pool[j], pool[i] })
 		}
 		for i, spawn := range catalog.spawns.Near {
@@ -216,11 +232,11 @@ func NewRun(seed int64, faction Faction) *Game {
 		for i, spawn := range catalog.spawns.Far {
 			g.spawnEnemy(far[i], spawn)
 		}
-		g.scatter(near[len(catalog.spawns.Near):], far[len(catalog.spawns.Far):])
+		g.scatter(supplies, far[len(catalog.spawns.Far):])
 		break
 	}
 
-	g.log("Reach the eastern exit (>).")
+	g.log("Reach the eastern exit (>) to enter the bandit camp.")
 	return g
 }
 
@@ -263,7 +279,7 @@ func (g *Game) hurtPlayer(damage int, message string, args ...any) int {
 	return damage
 }
 
-func (g *Game) Over() bool { return g.HP <= 0 || g.Player == g.Exit }
+func (g *Game) Over() bool { return g.HP <= 0 || (g.Player == g.Exit && g.level != 1) }
 func (g *Game) at(p Point) *Enemy {
 	for _, e := range g.Enemies {
 		if e.Pos == p {
@@ -320,25 +336,25 @@ func (g *Game) Cycle() {
 	g.Target = targets[0]
 }
 
-// Use the last square crossed before impact, exactly as shown on the keypad.
-func (g *Game) protection(from, to Point, crouch bool) int {
-	line := Line(from, to)
-	if len(line) <= 2 {
-		return 0
-	}
-	strength := 15
+func CoverPenalty(crouch bool) int {
 	if crouch {
-		strength = 25
+		return 25
 	}
-	if g.Map.At(line[len(line)-2]).Cover() == 0 {
+	return 15
+}
+
+// ShotCoverPenalty uses the last tile crossed before the defender.
+func (g *Game) ShotCoverPenalty(from, to Point, crouch bool) int {
+	line := Line(from, to)
+	if len(line) <= 2 || g.Map.At(line[len(line)-2]).Cover() == 0 {
 		return 0
 	}
-	return strength
+	return CoverPenalty(crouch)
 }
 
 func (g *Game) rangedChance(weapon ItemInfo, from, to Point, shooterCrouched, targetCrouched bool) int {
 	chance := weapon.Accuracy - weapon.AccuracyFalloff*Distance(from, to)
-	chance -= g.protection(from, to, targetCrouched)
+	chance -= g.ShotCoverPenalty(from, to, targetCrouched)
 	if shooterCrouched {
 		chance += weapon.CrouchAccuracyBonus
 	}
@@ -433,6 +449,7 @@ func (g *Game) Begin(a Action, delta Point) *Turn {
 		return nil
 	}
 	t := &Turn{g: g}
+	noise := 0
 	switch a {
 	case Move:
 		to := g.Player.Add(delta)
@@ -441,6 +458,7 @@ func (g *Game) Begin(a Action, delta Point) *Turn {
 			return nil
 		}
 		if e := g.at(to); e != nil {
+			noise = 2
 			item := g.MeleeWeapon()
 			weapon := item.Info()
 			t.Effect = Effect{Kind: Strike, From: g.Player, To: to, Item: item}
@@ -450,15 +468,18 @@ func (g *Game) Begin(a Action, delta Point) *Turn {
 			}
 			g.resolveAttack(t.Effect)
 		} else {
+			noise = g.footstepNoise(g.Map.At(to))
+			g.recordSurvey()
 			if opened := g.Map.At(to).Info().opens; opened != 0 {
 				g.Map[to.Y][to.X] = opened
 			}
 			g.Player = to
+			g.waitSight = 0
+			g.trimSurvey()
 
 			g.HoldingBreath = false
-			g.Crouched = false
-			if corpse := g.CorpseHere(); corpse != "" {
-				g.log("%s corpse. [G] Search.", corpse)
+			if site := g.LootHere(); site != "" {
+				g.log("%s. [G] Search.", site)
 			} else if pile := g.Ground[to]; pile != (Pack{}) {
 				g.log("Here: %s. [G] Pick up.", pile.Summary())
 			}
@@ -469,7 +490,7 @@ func (g *Game) Begin(a Action, delta Point) *Turn {
 		}
 		i := g.Throwing
 		path := g.throwPath(*g.Cursor, false)
-		t.Effect = Effect{Kind: Toss, Item: i, From: g.Player, To: path[len(path)-1], Path: path, loaded: g.removeItem(i, 1)}
+		t.Effect = Effect{Kind: Toss, Item: i, From: g.Player, To: path[len(path)-1], Path: path, loaded: g.removeItem(i, 1, g.throwPrimary)}
 		g.CancelThrow()
 	case HoldBreath:
 		if g.HoldingBreath {
@@ -490,11 +511,7 @@ func (g *Game) Begin(a Action, delta Point) *Turn {
 		t.aim = g.Target
 		t.remaining = min(int(g.Mode()), g.Loaded[g.Weapon])
 		t.shoot()
-		for _, other := range g.Enemies {
-			if Distance(g.Player, other.Pos) <= 18 {
-				other.alert = true
-			}
-		}
+		noise = gunshotNoise
 	case Stance:
 		g.Crouched = !g.Crouched
 		if g.Crouched {
@@ -515,10 +532,22 @@ func (g *Game) Begin(a Action, delta Point) *Turn {
 		n := min(g.Weapon.Info().Magazine-g.Loaded[g.Weapon], g.Pack[ammo])
 		g.Loaded[g.Weapon] += n
 		g.Pack[ammo] -= n
+		noise = 2
 		g.log("Reloaded %d rounds.", n)
 	case Wait:
+		if !g.NVGBlinded() && g.SightRange() < binocularSight() {
+			g.waitSight += 2
+		}
+		g.recordSurvey()
 	default:
 		return nil
+	}
+	g.LastNoise = 0
+	if noise > 0 {
+		g.makeNoise(&t.Effect, g.Player, noise)
+		if t.Effect.Kind == NoEffect && len(t.Effect.Alerts) > 0 {
+			t.Effect.Kind = Alert
+		}
 	}
 	// A stray round can kill an actor during another enemy's action.
 	t.order = slices.Clone(g.Enemies)
@@ -529,10 +558,16 @@ func (g *Game) Begin(a Action, delta Point) *Turn {
 // Advance skips idle and unseen actors, and stops at the next visible action.
 func (t *Turn) Advance() bool {
 	g := t.g
+	if g.level == 1 && g.Player == g.Exit && g.HP > 0 {
+		g.Turn++
+		g.enterBanditCamp()
+		return false
+	}
 	// Keep the target and its health unchanged until the bullet arrives.
 	if t.Effect.Kind == Shot {
 		g.resolveAttack(t.Effect)
 		t.Effect.Kind = Impact
+		t.Effect.Alerts = nil
 		return true
 	}
 	if t.remaining > 0 {
@@ -583,15 +618,23 @@ func (t *Turn) Advance() bool {
 }
 
 func (g *Game) enemyAction(e *Enemy, d *distances) Effect {
-	dist := Distance(g.Player, e.Pos)
-	seen := g.Visible(e.Pos)
-	canSeePlayer := (dist <= Sight || g.Light[g.Player.Y][g.Player.X] != Dark) && g.clearView(e.Pos, g.Player)
-	if canSeePlayer && dist <= alertRange {
-		e.alert = true
-	}
-	if !e.alert {
+	seesPlayer := g.enemySeesPlayer(e)
+	fresh := seesPlayer && g.notice(e, g.Player)
+	if !e.alert || g.Turn >= e.alertUntil {
+		e.alert = false
 		return Effect{}
 	}
+	effect := g.actAlerted(e, d, seesPlayer)
+	if fresh && g.InFieldOfView(e.Pos) {
+		effect.Alerts = append(effect.Alerts, e)
+		if effect.Kind == NoEffect {
+			effect.Kind = Alert
+		}
+	}
+	return effect
+}
+
+func (g *Game) actAlerted(e *Enemy, d *distances, seesPlayer bool) Effect {
 	if e.cooldown > 0 {
 		e.cooldown--
 		return Effect{}
@@ -599,9 +642,9 @@ func (g *Game) enemyAction(e *Enemy, d *distances) Effect {
 	weapon := e.Weapon.Info()
 	physical := e.Info().PhysicalAttack
 	ranged := weapon.Magazine > 0
-	if ranged && canSeePlayer && dist <= weapon.Range {
+	if ranged && seesPlayer && Distance(g.Player, e.Pos) <= weapon.Range {
 		e.cooldown = weapon.Cooldown
-		shot := Effect{Kind: Shot, From: e.Pos, To: g.Player, Item: e.Weapon}
+		shot := Effect{Kind: Shot, From: e.Pos, To: g.Player, Item: e.Weapon, Muzzle: g.muzzleFlash(e.Pos)}
 		damage := weapon.MinDamage + g.rng.Intn(weapon.MaxDamage-weapon.MinDamage+1)
 		if !g.hits(g.rangedChance(weapon, e.Pos, g.Player, false, g.Crouched)) {
 			return g.missedRound(shot, damage)
@@ -634,6 +677,11 @@ func (g *Game) enemyAction(e *Enemy, d *distances) Effect {
 	if g.IsSandbox() {
 		return Effect{}
 	}
+	if e.lastKnown != g.Player {
+		route := g.Map.routes(e.lastKnown)
+		d = &route
+	}
+	seen := g.Visible(e.Pos)
 	next := e.Pos
 	for _, delta := range directions {
 		q := e.Pos.Add(delta)

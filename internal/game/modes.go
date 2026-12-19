@@ -42,7 +42,7 @@ func (g *Game) CycleMode() {
 func (t *Turn) shoot() {
 	g, e := t.g, t.aim
 	g.Loaded[g.Weapon]--
-	shot := Effect{Kind: Shot, From: g.Player, To: e.Pos, Item: g.Weapon}
+	shot := Effect{Kind: Shot, From: g.Player, To: e.Pos, Item: g.Weapon, Muzzle: g.muzzleFlash(g.Player)}
 	w := g.Weapon.Info()
 	hit := g.rng.Intn(100) < max(5, g.Chance(e)-w.Recoil*t.fired)
 	g.HoldingBreath = false

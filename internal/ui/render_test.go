@@ -14,7 +14,8 @@ func TestFrames(t *testing.T) {
 	if r.RGBAAt(g.Exit.X*cw, g.Exit.Y*ch) != bg.color() {
 		t.Fatal("eastern exit should be hidden outside sight")
 	}
-	g.Cycle()
+	g.Target = &game.Enemy{Pos: g.Player.Add(game.Point{X: 1}), HP: 16}
+	g.Enemies = []*game.Enemy{g.Target}
 	r.Draw(g, false, game.Effect{})
 	turn := g.Begin(game.Fire, game.Point{})
 	r.Draw(g, false, turn.Effect)
@@ -38,7 +39,7 @@ func TestGearComparison(t *testing.T) {
 	g.Pack[game.Carbine], g.Pack[game.Vest] = 1, 1
 	r := New()
 	for _, row := range []int{1, 3} {
-		r.DrawInventory(g, row, Carry)
+		r.DrawInventory(g, Inventory{Mode: Carry, selected: row})
 		positive, negative := false, false
 		for y := 360; y < 540; y++ {
 			for x := bagValue - 48; x < bagValue; x++ {
@@ -100,14 +101,14 @@ func TestLootWindow(t *testing.T) {
 	g.Ground[g.Player] = game.Pack{game.PM: 1, game.Rounds: 5, game.BanditBadge: 1}
 	r := New()
 	r.Draw(g, false, game.Effect{})
-	r.DrawInventory(g, 2, Loot)
+	r.DrawInventory(g, Inventory{Mode: Loot, selected: 2})
 	if r.RGBAAt(mid+18, rowStart+2*rowHeight) != gold.color() {
 		t.Fatal("missing loot selection")
 	}
 	for _, i := range g.Ground[g.Player].List() {
 		g.TakeLoot(i)
 	}
-	r.DrawInventory(g, 0, Loot)
+	r.DrawInventory(g, Inventory{Mode: Loot, selected: 0})
 	if g.Turn != 1 || g.Pack[game.BanditBadge] != 1 {
 		t.Fatal("loot selection altered score or turn")
 	}

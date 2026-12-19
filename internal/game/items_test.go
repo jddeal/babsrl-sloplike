@@ -155,6 +155,23 @@ func TestEquipmentSwap(t *testing.T) {
 	}
 }
 
+func TestIndividualGearLootPreservesMagazine(t *testing.T) {
+	g := arena()
+	g.Pack[PM], g.Loaded[PM], g.Weapon = 0, 0, None
+	p := g.Player
+	g.Corpses[p.Y][p.X] = "Bandit"
+	g.place(p, PM, 2)
+	g.storeMagazine(p, PM, 4)
+	g.TakeLootCopy(PM, false)
+	if g.Pack[PM] != 1 || g.Loaded[PM] != 0 || g.Ground[p][PM] != 1 || g.GroundLoaded(PM) != 4 {
+		t.Fatal("taking the unloaded weapon should leave the loaded weapon behind")
+	}
+	g.TakeLoot(PM)
+	if g.Pack[PM] != 2 || g.Pack[Rounds] != 8 || g.Ground[p][PM] != 0 {
+		t.Fatal("taking the loaded weapon should preserve its rounds in reserve")
+	}
+}
+
 func TestArmorReducesDamage(t *testing.T) {
 	damage := func(armor Item) int {
 		g := arena()

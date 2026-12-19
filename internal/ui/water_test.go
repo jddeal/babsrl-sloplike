@@ -14,6 +14,7 @@ func TestWaterOnlyShimmersOnExposedTiles(t *testing.T) {
 	}
 	r := New()
 	g := game.New(42)
+	g.SetLighting(game.Night)
 	g.Head = game.NVGs // Reach the exposed two-tile margin around the inventory.
 	for y := range g.Map {
 		for x := range g.Map[y] {
@@ -29,7 +30,7 @@ func TestWaterOnlyShimmersOnExposedTiles(t *testing.T) {
 	if _, ok := r.water[*g.Cursor]; ok {
 		t.Fatal("cursor obscured by water")
 	}
-	r.DrawInventory(g, 0, Carry)
+	r.DrawInventory(g, Inventory{Mode: Carry, selected: 0})
 	before := bytes.Clone(r.Pix)
 	var bounds image.Rectangle
 	for range 12 {

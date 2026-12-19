@@ -178,7 +178,7 @@ func TestSmoke(t *testing.T) {
 	g := arena()
 	g.Pack[RDG1] = 1
 	b := g.Enemies[0]
-	b.alert = true
+	g.notice(b, g.Player)
 	g.Enemies = g.Enemies[:1]
 	g.Target = b
 	g.StartThrow(RDG1)

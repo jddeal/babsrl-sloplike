@@ -5,6 +5,66 @@ import (
 	"testing"
 )
 
+func TestDirectionalCoverAffectsBothShooters(t *testing.T) {
+	for _, material := range []Tile{Crate, Rock} {
+		for _, tc := range []struct {
+			enemyShoots, crouched bool
+			open, covered         int
+		}{
+			{open: 89, covered: 74},
+			{enemyShoots: true, open: 89, covered: 74},
+			{enemyShoots: true, crouched: true, open: 81, covered: 56},
+		} {
+			// Use a roll that hits an exposed defender and misses a covered one.
+			var seed int64
+			for ; seed < 100; seed++ {
+				r := rand.New(rand.NewSource(seed))
+				if tc.enemyShoots {
+					w := PM.Info()
+					r.Intn(w.MaxDamage - w.MinDamage + 1)
+				}
+				if roll := r.Intn(100); roll >= tc.covered && roll < tc.open {
+					break
+				}
+			}
+			for _, cover := range []bool{false, true} {
+				g := arena()
+				g.rng = rand.New(rand.NewSource(seed))
+				e := g.Enemies[0]
+				e.Pos = g.Player.Add(pt(3, 0))
+				g.Enemies, g.Target = []*Enemy{e}, e
+				g.Crouched = tc.crouched
+				from, to := g.Player, e.Pos
+				if tc.enemyShoots {
+					from, to = to, from
+				}
+				if cover {
+					p := Line(from, to)[2]
+					g.Map[p.Y][p.X] = material
+				}
+				wantChance := tc.open
+				if cover {
+					wantChance = tc.covered
+				}
+				if got := g.rangedChance(PM.Info(), from, to, false, tc.crouched); got != wantChance {
+					t.Fatalf("material %c, enemy shoots %t, crouched %t: chance %d, want %d", material, tc.enemyShoots, tc.crouched, got, wantChance)
+				}
+				var shot Effect
+				if tc.enemyShoots {
+					g.notice(e, g.Player)
+					routes := g.Map.routes(g.Player)
+					shot = g.enemyAction(e, &routes)
+				} else {
+					shot = g.Begin(Fire, Point{}).Effect
+				}
+				if shot.Kind != Shot || (shot.Delta < 0) == cover {
+					t.Fatalf("material %c, enemy shoots %t, crouched %t: incorrect shot %+v", material, tc.enemyShoots, tc.crouched, shot)
+				}
+			}
+		}
+	}
+}
+
 func TestBurstPlayback(t *testing.T) {
 	g := arena()
 	g.CycleMode()
@@ -24,6 +84,9 @@ func TestBurstPlayback(t *testing.T) {
 	for shot := 1; shot <= 3; shot++ {
 		if turn.Effect.Kind != Shot || turn.Effect.From != g.Player || g.Loaded[Carbine] != 4-shot || g.Turn != 1 {
 			t.Fatalf("wrong timing at round %d", shot)
+		}
+		if len(turn.Effect.Muzzle) == 0 {
+			t.Fatalf("missing player muzzle flash at round %d", shot)
 		}
 		if !turn.Advance() || turn.Effect.Kind != Impact {
 			t.Fatal("missing impact")

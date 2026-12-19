@@ -1,4 +1,3 @@
-1. some kind of noise/stealth indication
 1. animals/enemies should make noise/say what they're doing occasionally
 1. flipping between tiles and ascii
 1. radiation system/items/etc

@@ -1,0 +1,9 @@
+{
+  "name": "Rusted vehicle",
+  "glyph": "V",
+  "color": "#b27c5c",
+  "background": "#432d27",
+  "description": "An abandoned vehicle. Solid cover.",
+  "cover": 2,
+  "traits": ["impassable", "stops_rounds"]
+}

@@ -82,6 +82,9 @@ func examineSummary(g *game.Game, p image.Point) (string, string, string) {
 		}
 		below = title
 	}
+	if t == game.Stash && g.Corpses[p.Y][p.X] == "" {
+		title, detail = info.Name, fmt.Sprintf("Loot stacks  %d", len(g.Ground[p].List()))
+	}
 	if e := g.VisibleEnemy(p); e != nil {
 		title, detail = e.Name(), e.Condition()
 		if below == "" {
@@ -90,7 +93,10 @@ func examineSummary(g *game.Game, p image.Point) (string, string, string) {
 	} else if p == g.Player {
 		title, detail = g.FactionName()+" (you)", info.Name
 	} else if p == g.Exit {
-		title, detail = "Eastern exit", "Escape the swamp"
+		title, detail = "Eastern exit", "Extract from the area"
+		if g.ExitLeadsToCamp() {
+			title, detail = "Camp entrance", "Enter the bandit camp"
+		}
 	} else {
 		below = ""
 	}

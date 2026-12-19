@@ -32,7 +32,7 @@ func TestSandboxSuppliesAndRespawn(t *testing.T) {
 	}
 	e := g.Enemies[0]
 	pos := e.Pos
-	e.alert = true
+	g.notice(e, g.Player)
 	g.Act(Wait, Point{})
 	if e.Pos != pos {
 		t.Fatal("alert sandbox enemy moved")

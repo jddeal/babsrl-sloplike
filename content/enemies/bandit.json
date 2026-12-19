@@ -12,11 +12,6 @@
   "weapon": "pm",
   "loot": [
     {
-      "item": "bandit_badge",
-      "min": 1,
-      "max": 1
-    },
-    {
       "item": "equipped_ammo",
       "chance": 3,
       "roll": 4,

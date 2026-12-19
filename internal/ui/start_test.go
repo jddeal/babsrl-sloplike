@@ -3,13 +3,19 @@ package ui
 import (
 	"bytes"
 	"testing"
+
+	"stalkerl/internal/game"
 )
 
 func TestStartMenuAndNightVision(t *testing.T) {
 	r := New()
-	r.DrawStart(0, false, 0)
+	r.DrawStart(0, false, 0, game.Daylight)
 	modeMenu := bytes.Clone(r.Pix)
-	r.DrawStart(1, true, 2)
+	r.DrawStart(0, false, 0, game.Night)
+	if bytes.Equal(modeMenu, r.Pix) {
+		t.Fatal("starting lighting did not appear in the menu")
+	}
+	r.DrawStart(1, true, 2, game.Daylight)
 	if bytes.Equal(modeMenu, r.Pix) {
 		t.Fatal("faction and mode menus rendered identically")
 	}

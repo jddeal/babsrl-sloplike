@@ -1,0 +1,8 @@
+{
+  "name": "Campfire",
+  "glyph": "^",
+  "color": "#ffc568",
+  "background": "#743d24",
+  "description": "A fire burning in a ring of stones",
+  "traits": ["impassable"]
+}

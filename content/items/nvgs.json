@@ -2,7 +2,7 @@
   "name": "NVGs",
   "glyph": "n",
   "category": "OPTICS",
-  "description": "Night vision goggles. Green phosphor\nreveals detail in the dark.",
+  "description": "Doubles normal sight in darkness.\nBlinds the wearer in daylight.",
   "art": "art/nvgs.txt",
   "color": "#82d598",
   "vision": 10,

@@ -1,0 +1,8 @@
+{
+  "name": "Warehouse floor",
+  "glyph": ".",
+  "color": "#7a8682",
+  "background": "#282e2d",
+  "description": "Stained concrete",
+  "traits": ["small_glyph"]
+}

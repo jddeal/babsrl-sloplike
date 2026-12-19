@@ -5,7 +5,8 @@ import "testing"
 func TestStartingLightsAndOptics(t *testing.T) {
 	for seed := range int64(50) {
 		g := New(seed)
-		if g.Head != None || g.Pack[ChemLight] != 1 || g.Pack[Headlamp] != 0 || g.Pack[NVGs] != 0 || g.Visible(g.Exit) {
+		if g.Head != None || g.Pack[ChemLight] != 1 || g.Pack[Headlamp] != 0 || g.Pack[NVGs] != 0 ||
+			g.Pack[Binoculars] != 0 || g.Visible(g.Exit) {
 			t.Fatalf("seed %d: incorrect starting visibility or pack", seed)
 		}
 		found := Pack{}
@@ -14,7 +15,7 @@ func TestStartingLightsAndOptics(t *testing.T) {
 				found[i] += n
 			}
 		}
-		if found[Headlamp] == 0 || found[NVGs] == 0 || found[ChemLight] == 0 {
+		if found[Headlamp] == 0 || found[NVGs] == 0 || found[Binoculars] == 0 || found[ChemLight] == 0 {
 			t.Fatalf("seed %d: missing light sources", seed)
 		}
 	}
@@ -22,28 +23,145 @@ func TestStartingLightsAndOptics(t *testing.T) {
 
 func TestOpticsAndTargetLoss(t *testing.T) {
 	g := arena()
-	g.Pack[Headlamp], g.Pack[NVGs] = 1, 1
+	g.Pack[Headlamp], g.Pack[NVGs], g.Pack[Binoculars] = 1, 1, 1
 	g.Enemies = g.Enemies[:1]
 	g.Enemies[0].Pos = pt(20, 10)
-	check := func(r int) {
+	check := func(r float64) {
 		t.Helper()
-		if g.SightRange() != r || !g.Visible(pt(10+r, 10)) || g.Visible(pt(11+r, 10)) {
-			t.Fatalf("wrong sight range, want %d", r)
+		if g.SightRange() != r || !g.Visible(pt(10+int(r), 10)) || g.Visible(pt(11+int(r), 10)) {
+			t.Fatalf("wrong sight range, want %g", r)
 		}
 	}
 	check(5)
+	if !g.Visible(pt(14, 13)) || g.Visible(pt(14, 14)) {
+		t.Fatal("daylight sight should be circular")
+	}
+	g.ToggleEquip(NVGs)
+	check(0)
+	if !g.NVGBlinded() || g.NightVisionActive() {
+		t.Fatal("daylight should blind the wearer")
+	}
+	g.ToggleEquip(Binoculars)
+	check(10)
+	g.Cycle()
+	g.SetLighting(Night)
+	check(2.5)
+	if g.Target != nil || !g.Visible(pt(12, 11)) || g.Visible(pt(12, 12)) {
+		t.Fatal("darkness should halve the circle and clear a lost target")
+	}
 	g.ToggleEquip(Headlamp)
-	check(7)
+	check(5)
 	g.ToggleEquip(NVGs)
 	check(10)
 	g.Cycle()
-	if g.Target == nil || g.Equipped(Headlamp) || g.Turn != 1 {
-		t.Fatal("optics should swap for free and reveal the target")
+	if g.Target == nil || g.Equipped(Headlamp) || !g.NightVisionActive() || g.Turn != 1 {
+		t.Fatal("active NVGs should swap for free and reveal the target")
 	}
+	g.SetLighting(Underground)
+	check(10)
 	g.Drop(NVGs)
-	check(5)
+	check(2.5)
 	if g.Target != nil || g.Head != None || g.Act(Fire, Point{}) {
-		t.Fatal("lost sight but kept firing")
+		t.Fatal("lost sight but kept firing underground")
+	}
+}
+
+func TestDaylightNVGsBlockLitTargets(t *testing.T) {
+	g := arena()
+	g.Pack[NVGs] = 1
+	e := g.Enemies[0]
+	g.illuminate(e.Pos, 1, Glow)
+	g.Cycle()
+	if g.Target == nil {
+		t.Fatal("expected a target before putting on NVGs")
+	}
+	g.ToggleEquip(NVGs)
+	if g.Target != nil || len(g.Targets()) != 0 || g.Visible(e.Pos) || g.SmokeVisible(e.Pos) || len(g.muzzleFlash(e.Pos)) != 0 {
+		t.Fatal("daylight NVGs should hide even lit tiles and clear the target")
+	}
+	g.ToggleEquip(NVGs)
+	if !g.Visible(e.Pos) || g.Turn != 1 {
+		t.Fatal("removing the goggles should restore daylight vision for free")
+	}
+}
+
+func TestWaitingExtendsSightUntilMoving(t *testing.T) {
+	for _, test := range []struct {
+		lighting Lighting
+		ranges   []float64
+	}{
+		{Daylight, []float64{5, 7, 9, 10, 10}},
+		{Night, []float64{2.5, 4.5, 6.5, 8.5, 10}},
+	} {
+		g := arena()
+		g.Enemies = nil
+		g.SetLighting(test.lighting)
+		g.Map[11][10] = Wall
+		for i, radius := range test.ranges {
+			if i > 0 {
+				g.Act(Wait, Point{})
+			}
+			if g.SightRange() != radius || !g.Visible(g.Player.Add(pt(int(radius), 0))) ||
+				g.Visible(g.Player.Add(pt(int(radius)+1, 0))) || g.Visible(pt(10, 12)) {
+				t.Fatalf("%s after %d waits: expected radius %g and intact occlusion", test.lighting, i, radius)
+			}
+		}
+		if !g.Act(Move, pt(1, 0)) || g.SightRange() != test.ranges[0] {
+			t.Fatalf("%s: movement should reset sight", test.lighting)
+		}
+	}
+	g := arena()
+	g.Head = NVGs
+	g.Act(Wait, Point{})
+	if g.SightRange() != 0 {
+		t.Fatal("waiting should not restore sight through daylight NVGs")
+	}
+}
+
+func TestSurveyedTilesKeepSightWhileWithinTheirRadius(t *testing.T) {
+	g := arena()
+	g.Enemies = nil
+	g.Act(Wait, Point{})
+	kept, lost, newlyInRange := pt(16, 10), pt(3, 10), pt(18, 10)
+	if !g.Visible(kept) || !g.Visible(lost) || g.Visible(newlyInRange) {
+		t.Fatal("incorrect sight before moving")
+	}
+	g.Act(Move, pt(1, 0))
+	if !g.Visible(kept) || g.Visible(lost) || g.Visible(newlyInRange) {
+		t.Fatal("movement should keep only previously surveyed tiles within range")
+	}
+	g.Map[10][13] = Wall
+	if g.Visible(kept) {
+		t.Fatal("a wall should occlude a surveyed tile")
+	}
+	g.Map[10][13] = Grass
+	g.Act(Move, pt(-1, 0))
+	if !g.Visible(kept) || g.Visible(lost) {
+		t.Fatal("leaving a surveyed tile's range should end its extended sight")
+	}
+}
+
+func TestEnemyMuzzleFlashIsPlaybackOnly(t *testing.T) {
+	g := arena()
+	g.SetLighting(Night)
+	enemy := g.Enemies[0]
+	turn := g.Begin(HoldBreath, Point{})
+	if !turn.Advance() || turn.Effect.Kind != Shot || turn.Effect.From != enemy.Pos || len(turn.Effect.Muzzle) != 9 {
+		t.Fatalf("expected a 3x3 enemy muzzle flash, got %+v", turn.Effect)
+	}
+	for _, p := range turn.Effect.Muzzle {
+		if Distance(p, enemy.Pos) > 1 || g.Visible(p) || g.Light[p.Y][p.X] != Dark {
+			t.Fatalf("flash granted sight or light at %v", p)
+		}
+	}
+	if len(g.Targets()) != 0 {
+		t.Fatal("flash made an enemy targetable")
+	}
+	g.Map[10][14] = Wall
+	for _, p := range g.muzzleFlash(enemy.Pos) {
+		if p == enemy.Pos || p == pt(16, 10) {
+			t.Fatalf("flash crossed a wall at %v", p)
+		}
 	}
 }
 
@@ -78,7 +196,7 @@ func TestChemLight(t *testing.T) {
 		t.Fatal("light expired early")
 	}
 	g.Act(Wait, Point{})
-	if g.Visible(p) || len(g.ChemLights) != 0 {
+	if g.Light[p.Y][p.X] != Dark || len(g.ChemLights) != 0 {
 		t.Fatal("expired light persisted")
 	}
 }
@@ -108,7 +226,7 @@ func TestFireFalloffAndDarkness(t *testing.T) {
 	for y := range Height {
 		for x := range Width {
 			q := pt(x, y)
-			if Distance(q, g.Player) <= Sight {
+			if g.withinSight(q) {
 				continue
 			}
 			dx, dy := x-p.X, y-p.Y
@@ -162,7 +280,7 @@ func TestCoverMaterials(t *testing.T) {
 		if terrain.Cover() != expected {
 			t.Fatalf("wrong cover color for %c", terrain)
 		}
-		if expected > 0 && (g.protection(pt(14, 10), g.Player, false) != 15 || g.protection(pt(14, 10), g.Player, true) != 25) {
+		if expected > 0 && (g.ShotCoverPenalty(pt(14, 10), g.Player, false) != 15 || g.ShotCoverPenalty(pt(14, 10), g.Player, true) != 25) {
 			t.Fatal("protection varies by material")
 		}
 	}

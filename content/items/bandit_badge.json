@@ -1,8 +1,8 @@
 {
-  "name": "Bandit badge",
+  "name": "Bandit patch",
   "glyph": "$",
   "category": "CURRENCY",
-  "description": "A bandit's faction patch. Each badge\nyou carry is worth one point.",
+  "description": "A bandit's faction patch. Each patch\nyou carry is worth one point.",
   "art": "art/bandit_badge.txt",
   "color": "#ffc568",
   "throw_range": 6,
